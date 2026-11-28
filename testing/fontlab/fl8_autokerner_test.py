@@ -175,8 +175,13 @@ def uninstall(saved):
 def fontlab_version():
     try:
         from PythonQt import QtCore
-        app = QtCore.QCoreApplication
-        return "%s %s" % (app.applicationName(), app.applicationVersion())
+        app = QtCore.QCoreApplication.instance()
+        return "%s %s" % (app.applicationName, app.applicationVersion)
+    except Exception:
+        pass
+    try:
+        import fontlab
+        return "fontlab module %s" % getattr(fontlab, "__version__", "(version unknown)")
     except Exception as e:
         return "unknown (%s)" % e
 
@@ -211,8 +216,8 @@ def test_texts(ui):
                 ui.preset_note(key)
             # progress messages pass through the translation table
             for msg in ("reading master 1 of 2: glyph 100 of 500", "spacing: master 1 of 2",
-                        "kerning: master 1 of 2, glyph 40 of 500", "kerning: classes, precision 10 — glyph 1 of 500",
-                        "kerning: glyph pairs — glyph 1 of 500", "writing", "checking"):
+                        "kerning: master 1 of 2, glyph 40 of 500", "kerning: classes, precision 10 \u2014 glyph 1 of 500",
+                        "kerning: glyph pairs \u2014 glyph 1 of 500", "writing", "checking"):
                 shown = ui._tr(msg)
                 log("      LANG=%d progress %-50s -> %s" % (lang, msg, shown))
         finally:
@@ -284,7 +289,7 @@ def test_pipeline(label, out_dir, apply_and_revert):
     html = ui.report_html(report, info)
     plain = re.sub("<[^>]+>", " ", html)
     log("      summary HTML: %d characters, LANG=%d, Cyrillic characters in text: %d "
-        "(the control-pair table contains Cyrillic sample pairs such as 'Га' — expected)"
+        "(the control-pair table contains Cyrillic sample pairs such as '\u0413\u0430' \u2014 expected)"
         % (len(html), ui.LANG, len(CYRILLIC.findall(plain))))
     ok("summary report built")
 
@@ -388,7 +393,9 @@ def main():
         except Exception as e:
             fail("cannot load: %s" % e)
             continue
-        russian_ui = u"Применить" in modules.get("fontlab_ui", "")
+        # "\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c" is "Apply" in Russian; escaped so the check
+        # survives FontLab reading this file in a non-UTF-8 encoding
+        russian_ui = u"\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c" in modules.get("fontlab_ui", "")
         label = os.path.splitext(os.path.basename(path))[0] + ("-RU" if russian_ui else "-EN")
         log("      sha256 %s, %d bytes, %d modules, UI texts: %s"
             % (sha256(path), len(source.encode("utf-8")), len(modules), "Russian (original)" if russian_ui else "English (translated)"))
