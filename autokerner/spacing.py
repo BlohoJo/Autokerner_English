@@ -166,10 +166,10 @@ even below the threshold (`forced`): looseness affects all glyphs in the group""
     def shift(self):
         return max(abs(self.delta_left), abs(self.delta_right))
 
-    def applied(self, порог):
+    def applied(self, threshold_val):
         """Glyph is changed: off beyond the threshold, came from a changed base,
         or shifted by overall looseness"""
-        return self.derived or self.forced or self.shift >= порог
+        return self.derived or self.forced or self.shift >= threshold_val
 
     def copy(self):
         return SpacingItem(self.name, self.code, self.group, self.advance, self.lsb, self.rsb,
@@ -202,15 +202,15 @@ class SpacingPlan:
     def deviating(self):
         """Glyphs off from the rule — worst to best; composites go regardless
         of threshold: they are included only for changed bases"""
-        порог = self.threshold_units
-        вышло = [з for з in self.items if з.applied(порог)]
-        вышло.sort(key=lambda з: (-з.shift, з.name))
-        return вышло
+        threshold_val = self.threshold_units
+        res = [rec for rec in self.items if rec.applied(threshold_val)]
+        res.sort(key=lambda rec: (-rec.shift, rec.name))
+        return res
 
     def item(self, name):
-        for з in self.items:
-            if з.name == name:
-                return з
+        for rec in self.items:
+            if rec.name == name:
+                return rec
         return None
 
 
@@ -228,25 +228,25 @@ def _letter_height(master, code):
 
 
 # letters that sit with their tops at lowercase x-height and cap height
-_НА_РОСТЕ = "xzvwunmrsнпимтшкгв"
-_НА_КАПИТЕЛИ = "HINEZTFLKXMНПИТЕШГЖКМ"
+_AT_X_HEIGHT = "xzvwunmrsнпимтшкгв"
+_ON_SMALLCAPS = "HINEZTFLKXMНПИТЕШГЖКМ"
 
 
-def _median_top(master, буквы):
+def _median_top(master, sample_letters):
     """Median of letter tops; fewer than three letters with outlines — None"""
     from .geometry import contours_rect
-    верхи = []
-    for ch in буквы:
+    top_coords = []
+    for ch in sample_letters:
         i = master.glyph(ord(ch))
         if i is None:
             continue
         r = contours_rect(master.contours(i))
         if r is not None:
-            верхи.append(r[3])
-    return median(верхи) if len(верхи) >= 3 else None
+            top_coords.append(r[3])
+    return median(top_coords) if len(top_coords) >= 3 else None
 
 
-def by_letters(master, капитель, рост):
+def by_letters(master, small_caps, xh):
     """Window correction to heights (outside the original rule): a height that
     differs from the median of letter tops by more than the tolerance is
     replaced with the median. The original rule remeasures x-height by the
@@ -255,14 +255,14 @@ def by_letters(master, капитель, рост):
     with x-height 433, and nearly all lowercase were “out of line” and not
     measured (message on TypeDrawers, 23.10.2026). In regular fonts the
     median matches the previous height within tolerance, and nothing changes"""
-    допуск = float(master.upm) * DECLARED_HEIGHT_TOLERANCE
-    мера = _median_top(master, _НА_КАПИТЕЛИ)
-    if мера is not None and abs(капитель - мера) > допуск:
-        капитель = мера
-    мера = _median_top(master, _НА_РОСТЕ)
-    if мера is not None and abs(рост - мера) > допуск:
-        рост = мера
-    return капитель, рост
+    tolerance = float(master.upm) * DECLARED_HEIGHT_TOLERANCE
+    measured_height = _median_top(master, _ON_SMALLCAPS)
+    if measured_height is not None and abs(small_caps - measured_height) > tolerance:
+        small_caps = measured_height
+    measured_height = _median_top(master, _AT_X_HEIGHT)
+    if measured_height is not None and abs(xh - measured_height) > tolerance:
+        xh = measured_height
+    return small_caps, xh
 
 
 def heights(master, robust=False):
@@ -271,20 +271,20 @@ def heights(master, robust=False):
     against the median of letter tops (`by_letters`).
     Returns — (em size, cap height, x-height)"""
     upm = float(master.upm)
-    допуск = upm * DECLARED_HEIGHT_TOLERANCE
-    капитель = float(master.cap_height) if master.cap_height else None
-    рост = float(master.x_height) if master.x_height else None
-    мера = _letter_height(master, 0x48)
-    if мера is not None and (капитель is None or abs(капитель - мера) > допуск):
-        капитель = мера
-    мера = _letter_height(master, 0x78)
-    if мера is not None and (рост is None or abs(рост - мера) > допуск):
-        рост = мера
-    капитель = капитель if капитель is not None else upm * FALLBACK_CAP_HEIGHT
-    рост = рост if рост is not None else upm * FALLBACK_X_HEIGHT
+    tolerance = upm * DECLARED_HEIGHT_TOLERANCE
+    small_caps = float(master.cap_height) if master.cap_height else None
+    xh = float(master.x_height) if master.x_height else None
+    measured_height = _letter_height(master, 0x48)
+    if measured_height is not None and (small_caps is None or abs(small_caps - measured_height) > tolerance):
+        small_caps = measured_height
+    measured_height = _letter_height(master, 0x78)
+    if measured_height is not None and (xh is None or abs(xh - measured_height) > tolerance):
+        xh = measured_height
+    small_caps = small_caps if small_caps is not None else upm * FALLBACK_CAP_HEIGHT
+    xh = xh if xh is not None else upm * FALLBACK_X_HEIGHT
     if robust:
-        капитель, рост = by_letters(master, капитель, рост)
-    return (upm, капитель, рост)
+        small_caps, xh = by_letters(master, small_caps, xh)
+    return (upm, small_caps, xh)
 
 
 # ── selection and groups ──
@@ -326,43 +326,43 @@ def name_bases(name, master, codes):
     """Letters by which a glyph without a code is judged — by name: «R.ss01» — «R»,
     «f_f_i» — «f» on the left and «i» on the right, «a.sc» — small cap.
     Returns — (left code, right code, small cap) or None"""
-    части = name.split(".")
-    ствол = части[0]
-    if not ствол:
+    reason_parts = name.split(".")
+    stem_part = reason_parts[0]
+    if not stem_part:
         return None
-    куски = [к for к in ствол.split("_") if к]
-    if not (len(части) > 1 or len(куски) > 1):
+    chunks = [elem for elem in stem_part.split("_") if elem]
+    if not (len(reason_parts) > 1 or len(chunks) > 1):
         return None
-    всего = len(куски)
-    куски = [к for к in куски if к.lower() not in SMALLCAP_TAGS]
-    капитель = len(куски) < всего or any(ч.lower() in SMALLCAP_TAGS for ч in части[1:])
-    основы = []
-    for кусок in куски:
-        i = master.by_name(кусок)
+    total_count = len(chunks)
+    chunks = [elem for elem in chunks if elem.lower() not in SMALLCAP_TAGS]
+    small_caps = len(chunks) < total_count or any(qty.lower() in SMALLCAP_TAGS for qty in reason_parts[1:])
+    base_codes = []
+    for chunk in chunks:
+        i = master.by_name(chunk)
         if i is None or i not in codes:
             return None
-        основы.append(codes[i])
-    if not основы:
+        base_codes.append(codes[i])
+    if not base_codes:
         return None
-    return (основы[0], основы[-1], капитель)
+    return (base_codes[0], base_codes[-1], small_caps)
 
 
 def body_in_line(edges, top, x_height, upm, rule=None):
     """Glyph body in the line — extreme ink in the group's height band"""
     rule = rule or SpacingRule()
-    выступ = rule.overshoot * x_height
-    профиль = ink_profile(edges, -выступ, top + выступ, upm / 256)
-    return _profile_body(профиль)
+    overshoot_amount = rule.overshoot * x_height
+    prof = ink_profile(edges, -overshoot_amount, top + overshoot_amount, upm / 256)
+    return _profile_body(prof)
 
 
-def _profile_body(профиль):
-    if профиль is None:
+def _profile_body(prof):
+    if prof is None:
         return None
-    левые = [x for x in профиль.left if x is not None]
-    правые = [x for x in профиль.right if x is not None]
-    if not левые or not правые:
+    left_cluster = [x for x in prof.left if x is not None]
+    right_ordered = [x for x in prof.right if x is not None]
+    if not left_cluster or not right_ordered:
         return None
-    return (min(левые), max(правые))
+    return (min(left_cluster), max(right_ordered))
 
 
 def base_body(code, glyph, master, x_height, cap_height, rule=None):
@@ -370,61 +370,61 @@ def base_body(code, glyph, master, x_height, cap_height, rule=None):
     «ї» — «і», «й» — «и». Returns — (base index, own body, base body)"""
     rule = rule or SpacingRule()
     upm = float(master.upm)
-    код_базы = base_code(code)
-    if код_базы is None:
+    base_glyph_code = base_code(code)
+    if base_glyph_code is None:
         return None
-    база = master.glyph(код_базы)
-    if база is None or база == glyph:
+    base_shift = master.glyph(base_glyph_code)
+    if base_shift is None or base_shift == glyph:
         return None
-    г = group(code, x_height, cap_height, upm)
-    if г == OTHER or г != group(код_базы, x_height, cap_height, upm):
+    grp = group(code, x_height, cap_height, upm)
+    if grp == OTHER or grp != group(base_glyph_code, x_height, cap_height, upm):
         return None
-    верх = cap_height if г == UPPER else x_height
-    своё = body_in_line(master.glyphs[glyph].edges, верх, x_height, upm, rule)
-    if своё is None:
+    top_y = cap_height if grp == UPPER else x_height
+    own_rule = body_in_line(master.glyphs[glyph].edges, top_y, x_height, upm, rule)
+    if own_rule is None:
         return None
-    базы = body_in_line(master.glyphs[база].edges, верх, x_height, upm, rule)
-    if базы is None:
+    component_bases_list = body_in_line(master.glyphs[base_shift].edges, top_y, x_height, upm, rule)
+    if component_bases_list is None:
         return None
-    порог = rule.threshold * upm / 1000
-    if not abs((своё[1] - своё[0]) - (базы[1] - базы[0])) <= порог:
+    threshold_val = rule.threshold * upm / 1000
+    if not abs((own_rule[1] - own_rule[0]) - (component_bases_list[1] - component_bases_list[0])) <= threshold_val:
         return None
-    return (база, своё, базы)
+    return (base_shift, own_rule, component_bases_list)
 
 
 def mark_base(name, code, master, codes, among):
     """Base name of an accented glyph among `among`: by Unicode decomposition,
     for a glyph without a code — by name stem with the same suffix"""
-    def имя_глифа(к):
-        i = master.glyph(к)
+    def glyph_name_of(elem):
+        i = master.glyph(elem)
         return master.name(i) if i is not None else None
 
     if code is not None:
-        к = base_code(code)
-        if к is None:
+        elem = base_code(code)
+        if elem is None:
             return None
-        имя = имя_глифа(к)
-        return имя if имя is not None and имя in among else None
-    точка = name.find(".")
-    if точка <= 0:
+        gname = glyph_name_of(elem)
+        return gname if gname is not None and gname in among else None
+    point = name.find(".")
+    if point <= 0:
         return None
-    ствол = name[:точка]
-    if "_" in ствол:
+    stem_part = name[:point]
+    if "_" in stem_part:
         return None
-    глиф = master.by_name(ствол)
-    if глиф is None or глиф not in codes:
+    stem_glyph = master.by_name(stem_part)
+    if stem_glyph is None or stem_glyph not in codes:
         return None
-    код_основы = base_code(codes[глиф])
-    if код_основы is None:
+    base_glyph_code_val = base_code(codes[stem_glyph])
+    if base_glyph_code_val is None:
         return None
-    имя_основы = имя_глифа(код_основы)
-    if имя_основы is None:
+    base_name = glyph_name_of(base_glyph_code_val)
+    if base_name is None:
         return None
-    хвост = name[точка:]
-    кандидаты = [имя_основы + хвост]
-    метка = next((ч for ч in хвост.split(".") if ч and ч.lower() in SMALLCAP_TAGS), None)
-    кандидаты.append(имя_основы + "." + метка if метка is not None else имя_основы)
-    return next((к for к in кандидаты if к in among), None)
+    filename_suffix = name[point:]
+    candidate_list = [base_name + filename_suffix]
+    label_widget = next((qty for qty in filename_suffix.split(".") if qty and qty.lower() in SMALLCAP_TAGS), None)
+    candidate_list.append(base_name + "." + label_widget if label_widget is not None else base_name)
+    return next((elem for elem in candidate_list if elem in among), None)
 
 
 def out_of_line(rect, top):
@@ -434,29 +434,29 @@ def out_of_line(rect, top):
     return rect[1] > top * 0.35 or rect[3] < top * 0.68
 
 
-def white(профиль, advance, глубина):
+def white(prof, advance, recursion_depth):
     """White area on the left and right with depth limit; a line without ink
     counts as white exactly to the depth"""
-    тело = _profile_body(профиль)
-    if тело is None:
+    body_commands = _profile_body(prof)
+    if body_commands is None:
         return (0.0, 0.0, 0.0)
-    стенка_л, стенка_п = тело
-    слева = 0.0
-    справа = 0.0
-    высота = 0.0
-    шаг = профиль.step
-    предел_л = стенка_л + глубина
-    предел_п = стенка_п - глубина
-    for л, п in zip(профиль.left, профиль.right):
-        л = min(л if л is not None else INF, предел_л)
-        п = max(п if п is not None else -INF, предел_п)
-        слева += л * шаг
-        справа += (advance - п) * шаг
-        высота += шаг
-    return (слева, справа, высота)
+    wall_left, wall_right = body_commands
+    left_xs = 0.0
+    right_xs = 0.0
+    height_val = 0.0
+    line_step = prof.step
+    limit_l = wall_left + recursion_depth
+    limit_r = wall_right - recursion_depth
+    for lhs, rhs in zip(prof.left, prof.right):
+        lhs = min(lhs if lhs is not None else INF, limit_l)
+        rhs = max(rhs if rhs is not None else -INF, limit_r)
+        left_xs += lhs * line_step
+        right_xs += (advance - rhs) * line_step
+        height_val += line_step
+    return (left_xs, right_xs, height_val)
 
 
-def white_soft(профиль, advance, rule, upm, entry=False):
+def white_soft(prof, advance, rule, upm, entry=False):
     """White area on the left and right — soft (window correction, outside the original
     rule; issues #1 and #2 on GitHub).
 
@@ -484,94 +484,94 @@ def white_soft(профиль, advance, rule, upm, entry=False):
     right — exit), white between its end and the side's body weighs the same
     as beyond a serif, and depth beyond is measured from the body. A line without ink
     is considered white to the full accounting depth"""
-    тело = _profile_body(профиль)
-    if тело is None:
+    body_commands = _profile_body(prof)
+    if body_commands is None:
         return (0.0, 0.0, 0.0)
-    стенка_л, стенка_п = тело
-    шаг = профиль.step
-    полка = rule.plateau * upm
-    хвост = rule.tail * upm
-    наклон = rule.shelter_slope * шаг
-    укрытое = rule.shelter_weight
-    вся = полка + хвост
-    засечка_вес = rule.serif_weight
-    засечка_до = rule.serif_depth * upm
-    ровно = rule.serif_flat * upm
+    wall_left, wall_right = body_commands
+    line_step = prof.step
+    plateau_val = rule.plateau * upm
+    filename_suffix = rule.tail * upm
+    slant_angle = rule.shelter_slope * line_step
+    shelter_weighted = rule.shelter_weight
+    total_serif = plateau_val + filename_suffix
+    serif_weighted = rule.serif_weight
+    serif_limit = rule.serif_depth * upm
+    flat_val = rule.serif_flat * upm
 
-    def вес(d):
+    def weight_value(d):
         if d == INF:
-            return вся
-        if d <= полка:
+            return total_serif
+        if d <= plateau_val:
             return d
-        return полка + хвост * (1.0 - math.exp(-(d - полка) / хвост))
+        return plateau_val + filename_suffix * (1.0 - math.exp(-(d - plateau_val) / filename_suffix))
 
-    def засечка(отступы):
+    def serif_val(depths):
         """Depth of the stem beyond a short serif, otherwise 0"""
-        if засечка_вес >= 1.0:
+        if serif_weighted >= 1.0:
             return 0.0
-        n = len(отступы)
-        средние = [d for d in отступы[int(0.2 * n):int(0.8 * n) + 1] if d != INF]
-        if not средние:
+        n = len(depths)
+        middle_values = [d for d in depths[int(0.2 * n):int(0.8 * n) + 1] if d != INF]
+        if not middle_values:
             return 0.0
-        c = min(средние)
-        if 0 < c <= засечка_до and max(средние) - c <= ровно:
+        c = min(middle_values)
+        if 0 < c <= serif_limit and max(middle_values) - c <= flat_val:
             return c
         return 0.0
 
-    def сторона(отступы, сверху):
-        c = засечка(отступы)
+    def class_side(depths, from_top):
+        c = serif_val(depths)
         if not c and entry:
-            c = body_behind_entry(отступы, rule.cursive_body, rule.cursive_entry * upm, сверху)
+            c = body_behind_entry(depths, rule.cursive_body, rule.cursive_entry * upm, from_top)
         if c:
-            ядро = [d if d == INF else max(0.0, d - c) for d in отступы]
+            core = [d if d == INF else max(0.0, d - c) for d in depths]
         else:
-            ядро = отступы
-        огибающая = list(ядро)
-        n = len(огибающая)
-        if укрытое < 1.0 and наклон > 0:
+            core = depths
+        envelope_values = list(core)
+        n = len(envelope_values)
+        if shelter_weighted < 1.0 and slant_angle > 0:
             for i in range(1, n):
-                v = огибающая[i - 1] + наклон
-                if v < огибающая[i]:
-                    огибающая[i] = v
+                v = envelope_values[i - 1] + slant_angle
+                if v < envelope_values[i]:
+                    envelope_values[i] = v
             for i in range(n - 2, -1, -1):
-                v = огибающая[i + 1] + наклон
-                if v < огибающая[i]:
-                    огибающая[i] = v
-        сумма = 0.0
-        for d, dc, e in zip(отступы, ядро, огибающая):
-            we = вес(e)
-            сумма += we + укрытое * (вес(dc) - we)
+                v = envelope_values[i + 1] + slant_angle
+                if v < envelope_values[i]:
+                    envelope_values[i] = v
+        total_weight = 0.0
+        for d, dc, e in zip(depths, core, envelope_values):
+            we = weight_value(e)
+            total_weight += we + shelter_weighted * (weight_value(dc) - we)
             if c:
-                сумма += засечка_вес * min(d, c)
-        return сумма
+                total_weight += serif_weighted * min(d, c)
+        return total_weight
 
-    левые = [INF if л is None else max(0.0, л - стенка_л) for л in профиль.left]
-    правые = [INF if п is None else max(0.0, стенка_п - п) for п in профиль.right]
-    высота = len(левые) * шаг
-    слева = стенка_л * высота + сторона(левые, True) * шаг
-    справа = (advance - стенка_п) * высота + сторона(правые, False) * шаг
-    return (слева, справа, высота)
+    left_cluster = [INF if lhs is None else max(0.0, lhs - wall_left) for lhs in prof.left]
+    right_ordered = [INF if rhs is None else max(0.0, wall_right - rhs) for rhs in prof.right]
+    height_val = len(left_cluster) * line_step
+    left_xs = wall_left * height_val + class_side(left_cluster, True) * line_step
+    right_xs = (advance - wall_right) * height_val + class_side(right_ordered, False) * line_step
+    return (left_xs, right_xs, height_val)
 
 
-def body_behind_entry(отступы, доля, вынос, сверху):
+def body_behind_entry(depths, fraction, overhang, from_top):
     """Depth of the side's body past the entry (top, `from_top`) or exit (bottom):
     body — the lower `share` of the side's height (upper at exit), entry — the overhang
     of the rest past the body by at least `overshoot`; otherwise 0"""
-    ряд = отступы if сверху else отступы[::-1]
-    граница = int(доля * len(ряд))
-    тело = [d for d in ряд[:граница] if d != INF]
-    вход = [d for d in ряд[граница:] if d != INF]
-    if not тело or not вход:
+    row_items = depths if from_top else depths[::-1]
+    boundary_value = int(fraction * len(row_items))
+    body_commands = [d for d in row_items[:boundary_value] if d != INF]
+    entry_depths = [d for d in row_items[boundary_value:] if d != INF]
+    if not body_commands or not entry_depths:
         return 0.0
-    c = min(тело)
-    return c if c - min(вход) >= вынос else 0.0
+    c = min(body_commands)
+    return c if c - min(entry_depths) >= overhang else 0.0
 
 
 # Letters with a stem on the left: they reveal the font's structure
-_ШТАМБОВЫЕ = "nmuirpинпшщцр"
+_STEM_LETTERS = "nmuirpинпшщцр"
 
 
-def cursive_of(master, рост, шаг, наклон=0.0, rule=None):
+def cursive_of(master, xh, line_step, slant_angle=0.0, rule=None):
     """Script-style font (window correction, outside the original rule):
     in lowercase with a left stem (n, m, u, i, r, p, и, н, п, ш, щ, ц, р)
     the top has a protruding entry — a hook, an arc — and the bottom has no serif. In upright
@@ -581,37 +581,37 @@ def cursive_of(master, рост, шаг, наклон=0.0, rule=None):
     “entry − bottom” across letters: not less than `cursive_entry`"""
     rule = rule or SpacingRule()
     upm = float(master.upm)
-    разницы = []
-    for буква in _ШТАМБОВЫЕ:
-        i = master.glyph(ord(буква))
+    differences = []
+    for letter_char in _STEM_LETTERS:
+        i = master.glyph(ord(letter_char))
         if i is None or master.component_bases(i):
             continue
-        профиль = deskewed(ink_profile(master.glyphs[i].edges, 0.0, рост, шаг), наклон, рост / 2)
-        if профиль is None:
+        prof = deskewed(ink_profile(master.glyphs[i].edges, 0.0, xh, line_step), slant_angle, xh / 2)
+        if prof is None:
             continue
-        левые = [INF if л is None else л for л in профиль.left]
-        n = len(левые)
-        середина = [d for d in левые[int(0.3 * n):int(0.7 * n) + 1] if d != INF]
-        if not середина:
+        left_cluster = [INF if lhs is None else lhs for lhs in prof.left]
+        n = len(left_cluster)
+        middle_index = [d for d in left_cluster[int(0.3 * n):int(0.7 * n) + 1] if d != INF]
+        if not middle_index:
             continue
-        c = median(середина)
-        верх = min([d for d in левые[int(0.75 * n):] if d != INF] or [c])
-        низ = min([d for d in левые[:int(0.25 * n) + 1] if d != INF] or [c])
-        разницы.append((c - верх) - (c - низ))
-    return bool(разницы) and median(разницы) >= rule.cursive_entry * upm
+        c = median(middle_index)
+        top_y = min([d for d in left_cluster[int(0.75 * n):] if d != INF] or [c])
+        bottom_layout = min([d for d in left_cluster[:int(0.25 * n) + 1] if d != INF] or [c])
+        differences.append((c - top_y) - (c - bottom_layout))
+    return bool(differences) and median(differences) >= rule.cursive_entry * upm
 
 
 def _min_codes(master):
-    кодГлифа = {}
-    for код, i in master.cmap.items():
-        if i not in кодГлифа or код < кодГлифа[i]:
-            кодГлифа[i] = код
-    return кодГлифа
+    glyph_code = {}
+    for codepoint, i in master.cmap.items():
+        if i not in glyph_code or codepoint < glyph_code[i]:
+            glyph_code[i] = codepoint
+    return glyph_code
 
 
 class _Measure:
-    __slots__ = ("имя", "код", "группа", "группаСправа", "advance", "lsb", "rsb",
-                 "белоеСлева", "белоеСправа", "высотаСлева", "высотаСправа", "безКода")
+    __slots__ = ("gname", "codepoint", "group_id", "right_group", "advance", "lsb", "rsb",
+                 "white_left_side", "white_right_side", "left_height", "height_right", "no_code")
 
 
 def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=False):
@@ -624,284 +624,284 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
     for accents, composites and punctuation also stays in place"""
     rule = rule or SpacingRule()
     from . import zero
-    с_нуля = rule.from_zero is True or (rule.from_zero == "auto" and zero.unspaced(master))
-    своё_правило = rule
-    if с_нуля:
+    from_zero_active = rule.from_zero is True or (rule.from_zero == "auto" and zero.unspaced(master))
+    explicit_rule = rule
+    if from_zero_active:
         # no spacing of its own: every glyph is changed, however little it's off
         rule = copy.copy(rule)
         rule.threshold = 0.5
-    upm, капитель, рост = heights(master, rule.robust_heights)
-    капитель = max(капитель, рост + 1)
-    шаг = upm / 256
-    глубина = rule.depth * upm
-    выступ = rule.overshoot * рост
+    upm, small_caps, xh = heights(master, rule.robust_heights)
+    small_caps = max(small_caps, xh + 1)
+    line_step = upm / 256
+    recursion_depth = rule.depth * upm
+    overshoot_amount = rule.overshoot * xh
     # italic is measured along the slant (`deskewed`): otherwise its stems give
     # white in triangles, and slanted sides come out uneven
-    наклон = slant_of(getattr(master, "italic_angle", 0.0)) if rule.slant else 0.0
+    slant_angle = slant_of(getattr(master, "italic_angle", 0.0)) if rule.slant else 0.0
     # in cursive structure white beyond the lowercase entry — from the side body
-    рукописный = rule.soft and rule.cursive and cursive_of(master, рост, шаг, наклон, rule)
+    is_cursive = rule.soft and rule.cursive and cursive_of(master, xh, line_step, slant_angle, rule)
 
-    профили = {}
-    высотаЗоны = 0.0
-    замеры = []
+    profiles_dict = {}
+    zone_max_height = 0.0
+    measurements = []
 
     # loop over glyphs: in unicase one outline sits on two codes
-    кодГлифа = _min_codes(master)
-    обход = [(i, к, к, к, False) for i, к in sorted(кодГлифа.items(), key=lambda п: п[1])]
+    glyph_code = _min_codes(master)
+    traversal = [(i, elem, elem, elem, False) for i, elem in sorted(glyph_code.items(), key=lambda rhs: rhs[1])]
     for i in range(master.num_glyphs):
         if i in master.codes_by_glyph:
             continue
-        основы = name_bases(master.name(i), master, кодГлифа)
-        if основы is None:
+        base_codes = name_bases(master.name(i), master, glyph_code)
+        if base_codes is None:
             continue
-        обход.append((i, None, основы[0], основы[1], основы[2]))
+        traversal.append((i, None, base_codes[0], base_codes[1], base_codes[2]))
 
     from .geometry import contours_rect
-    верхи = []
-    for i, _, _, _, кап in обход:
-        if кап and not master.component_bases(i):
+    top_coords = []
+    for i, _, _, _, is_cap in traversal:
+        if is_cap and not master.component_bases(i):
             r = contours_rect(master.contours(i))
             if r is not None:
-                верхи.append(r[3])
-    ростКапители = median(верхи) if len(верхи) >= 3 else рост
+                top_coords.append(r[3])
+    smallcap_height = median(top_coords) if len(top_coords) >= 3 else xh
 
-    def верх(г):
-        if г == UPPER:
-            return капитель
-        if г == SMALLCAP:
-            return ростКапители
-        return рост
+    def top_y(grp):
+        if grp == UPPER:
+            return small_caps
+        if grp == SMALLCAP:
+            return smallcap_height
+        return xh
 
-    составные = []
-    for i, код, слева, справа, кап in обход:
-        знак = master.glyphs[i]
-        контуры = знак.contours
-        advance = знак.advance
-        if skipped(слева, контуры, advance) or skipped(справа, контуры, advance):
+    composites = []
+    for i, codepoint, left_xs, right_xs, is_cap in traversal:
+        gl = master.glyphs[i]
+        shifted_contours = gl.contours
+        advance = gl.advance
+        if skipped(left_xs, shifted_contours, advance) or skipped(right_xs, shifted_contours, advance):
             continue
-        базы = master.component_bases(i)
-        if базы and not component_metrics:
-            составные.append((i, код, базы))
+        component_bases_list = master.component_bases(i)
+        if component_bases_list and not component_metrics:
+            composites.append((i, codepoint, component_bases_list))
             continue
-        рамка = contours_rect(контуры)
-        if рамка is None:
+        bbox_rect = contours_rect(shifted_contours)
+        if bbox_rect is None:
             continue
-        группаЛ = SMALLCAP if кап else group(слева, рост, капитель, upm)
-        группаП = SMALLCAP if кап else group(справа, рост, капитель, upm)
-        if группаЛ == OTHER or группаП == OTHER \
-                or out_of_line(рамка, верх(группаЛ)) or out_of_line(рамка, верх(группаП)):
+        left_group = SMALLCAP if is_cap else group(left_xs, xh, small_caps, upm)
+        group_right = SMALLCAP if is_cap else group(right_xs, xh, small_caps, upm)
+        if left_group == OTHER or group_right == OTHER \
+                or out_of_line(bbox_rect, top_y(left_group)) or out_of_line(bbox_rect, top_y(group_right)):
             continue
-        lsb = irnd(рамка[0])
-        rsb = advance - irnd(рамка[2])
+        lsb = irnd(bbox_rect[0])
+        rsb = advance - irnd(bbox_rect[2])
 
-        def замер(г):
-            профиль = ink_profile(знак.edges, -выступ, верх(г) + выступ, шаг)
-            if наклон:
-                профиль = deskewed(профиль, наклон, верх(г) / 2)
-            if профиль is None:
+        def measure_group(grp):
+            prof = ink_profile(gl.edges, -overshoot_amount, top_y(grp) + overshoot_amount, line_step)
+            if slant_angle:
+                prof = deskewed(prof, slant_angle, top_y(grp) / 2)
+            if prof is None:
                 return None
             if rule.soft:
-                л, п, в = white_soft(профиль, float(advance), rule, upm, рукописный and г == LOWER)
+                lhs, rhs, wht = white_soft(prof, float(advance), rule, upm, is_cursive and grp == LOWER)
             else:
-                л, п, в = white(профиль, float(advance), глубина)
-            return (профиль, л, п, в) if в > 0 else None
+                lhs, rhs, wht = white(prof, float(advance), recursion_depth)
+            return (prof, lhs, rhs, wht) if wht > 0 else None
 
-        левый = замер(группаЛ)
-        if левый is None:
+        is_left = measure_group(left_group)
+        if is_left is None:
             continue
-        правый = левый if группаП == группаЛ else замер(группаП)
-        if правый is None:
+        right_name = is_left if group_right == left_group else measure_group(group_right)
+        if right_name is None:
             continue
-        профили[знак.name] = левый[0]
-        высотаЗоны = max(высотаЗоны, левый[3], правый[3])
-        з = _Measure()
-        з.имя, з.код, з.группа, з.группаСправа = знак.name, код, группаЛ, группаП
-        з.advance, з.lsb, з.rsb = advance, lsb, rsb
-        з.белоеСлева, з.белоеСправа = левый[1], правый[2]
-        з.высотаСлева, з.высотаСправа = левый[3], правый[3]
+        profiles_dict[gl.name] = is_left[0]
+        zone_max_height = max(zone_max_height, is_left[3], right_name[3])
+        rec = _Measure()
+        rec.gname, rec.codepoint, rec.group_id, rec.right_group = gl.name, codepoint, left_group, group_right
+        rec.advance, rec.lsb, rec.rsb = advance, lsb, rsb
+        rec.white_left_side, rec.white_right_side = is_left[1], right_name[2]
+        rec.left_height, rec.height_right = is_left[3], right_name[3]
         # In the FL9 route, measure resolved composite letters independently.
         # Repeated accented forms must not overweight the reference median.
         # This changes only the calculation model, never source components.
-        з.безКода = код is None or (component_metrics and bool(базы))
-        замеры.append(з)
+        rec.no_code = codepoint is None or (component_metrics and bool(component_bases_list))
+        measurements.append(rec)
 
     # ── reference: median white area by group ──
-    эталоны = {}
-    for г in (LOWER, UPPER):
-        слева = [з.белоеСлева for з in замеры if not з.безКода and з.группа == г]
-        справа = [з.белоеСправа for з in замеры if not з.безКода and з.группаСправа == г]
-        if not (слева + справа):
+    reference_values = {}
+    for grp in (LOWER, UPPER):
+        left_xs = [rec.white_left_side for rec in measurements if not rec.no_code and rec.group_id == grp]
+        right_xs = [rec.white_right_side for rec in measurements if not rec.no_code and rec.right_group == grp]
+        if not (left_xs + right_xs):
             continue
-        эталоны[г] = median(слева + справа)
-    малые = [з for з in замеры if з.группа == SMALLCAP and not (
-        component_metrics and master.component_bases(master.by_name(з.имя)))]
-    if len(малые) >= 8:
-        эталоны[SMALLCAP] = median([з.белоеСлева for з in малые] + [з.белоеСправа for з in малые])
-    elif UPPER in эталоны:
-        доля = ростКапители / капитель
-        эталоны[SMALLCAP] = эталоны[UPPER] * доля * доля
-    с_нуля_вышло = None
-    if с_нуля:
-        опорные_замеры = [з for з in замеры if not (
-            component_metrics and master.component_bases(master.by_name(з.имя)))]
-        с_нуля_вышло = _zero_targets(master, опорные_замеры, профили, rule.side_h * upm / 1000.0, рост, капитель,
-                                     рукописный, rule.zero_scale)
-        if с_нуля_вышло is None:
+        reference_values[grp] = median(left_xs + right_xs)
+    small_cap_items = [rec for rec in measurements if rec.group_id == SMALLCAP and not (
+        component_metrics and master.component_bases(master.by_name(rec.gname)))]
+    if len(small_cap_items) >= 8:
+        reference_values[SMALLCAP] = median([rec.white_left_side for rec in small_cap_items] + [rec.white_right_side for rec in small_cap_items])
+    elif UPPER in reference_values:
+        fraction = smallcap_height / small_caps
+        reference_values[SMALLCAP] = reference_values[UPPER] * fraction * fraction
+    from_zero_result = None
+    if from_zero_active:
+        reference_measurements = [rec for rec in measurements if not (
+            component_metrics and master.component_bases(master.by_name(rec.gname)))]
+        from_zero_result = _zero_targets(master, reference_measurements, profiles_dict, rule.side_h * upm / 1000.0, xh, small_caps,
+                                     is_cursive, rule.zero_scale)
+        if from_zero_result is None:
             # density cannot be set (no sample letters, no shapes to guess from): rule as is
-            с_нуля, rule = False, своё_правило
+            from_zero_active, rule = False, explicit_rule
         else:
-            эталоны.update(с_нуля_вышло.targets)
+            reference_values.update(from_zero_result.targets)
     # without looseness: they decide if a glyph is off, when looseness is shared
-    эталоны_ровно = dict(эталоны)
+    references_exact = dict(reference_values)
     if looseness:
-        for г in эталоны:
-            эталоны[г] *= 1.0 + looseness
-    общая = bool(looseness) and rule.even_density
-    порог = rule.threshold * upm / 1000
+        for grp in reference_values:
+            reference_values[grp] *= 1.0 + looseness
+    even = bool(looseness) and rule.even_density
+    threshold_val = rule.threshold * upm / 1000
 
     # ── target sidebearings: at once no farther than half the gap between stems ──
-    def полпросвета(коды, y):
-        for к in коды:
-            i = master.glyph(к)
+    def half_counter(codepoints, y):
+        for elem in codepoints:
+            i = master.glyph(elem)
             if i is None:
                 continue
-            поля = stem_sides(master, i, y)
-            if поля is None:
+            side_values = stem_sides(master, i, y)
+            if side_values is None:
                 continue
-            return (поля[0] + поля[1]) / 2
+            return (side_values[0] + side_values[1]) / 2
         return None
 
-    предел_строчных = полпросвета([0x6E, 0x43D], рост / 2)
-    предел_прописных = полпросвета([0x48, 0x41D], капитель / 2)
-    if предел_прописных is None:
-        предел_прописных = предел_строчных
+    lowercase_limit = half_counter([0x6E, 0x43D], xh / 2)
+    uppercase_limit = half_counter([0x48, 0x41D], small_caps / 2)
+    if uppercase_limit is None:
+        uppercase_limit = lowercase_limit
 
-    def в_пределе(сдвиг, г):
-        if с_нуля:
-            return сдвиг
-        предел = предел_прописных if г == UPPER else предел_строчных
-        if предел is None:
-            return сдвиг
-        return min(max(сдвиг, -предел), предел)
+    def clamped_shift(skew_offset, grp):
+        if from_zero_active:
+            return skew_offset
+        row_limit = uppercase_limit if grp == UPPER else lowercase_limit
+        if row_limit is None:
+            return skew_offset
+        return min(max(skew_offset, -row_limit), row_limit)
 
     items = []
-    for з in замеры:
-        цельЛ = эталоны.get(з.группа)
-        цельП = эталоны.get(з.группаСправа)
-        if цельЛ is None or цельП is None:
+    for rec in measurements:
+        target_left = reference_values.get(rec.group_id)
+        target_right = reference_values.get(rec.right_group)
+        if target_left is None or target_right is None:
             continue
-        плотЛ = плотП = 0
-        if общая:
+        density_left = density_right = 0
+        if even:
             # alignment — against the reference without looseness and only past threshold;
             # looseness — one per group: (target − target without looseness) / height
-            сдвигЛ = в_пределе((эталоны_ровно[з.группа] - з.белоеСлева) / з.высотаСлева, з.группа)
-            сдвигП = в_пределе((эталоны_ровно[з.группаСправа] - з.белоеСправа) / з.высотаСправа,
-                               з.группаСправа)
-            правЛ = abs(irnd(float(з.lsb) + сдвигЛ) - з.lsb)
-            правП = abs(irnd(float(з.rsb) + сдвигП) - з.rsb)
+            shift_left = clamped_shift((references_exact[rec.group_id] - rec.white_left_side) / rec.left_height, rec.group_id)
+            shift_right = clamped_shift((references_exact[rec.right_group] - rec.white_right_side) / rec.height_right,
+                               rec.right_group)
+            correction_left = abs(irnd(float(rec.lsb) + shift_left) - rec.lsb)
+            correction_right = abs(irnd(float(rec.rsb) + shift_right) - rec.rsb)
             if rule.per_side:
-                сдвигЛ = сдвигЛ if правЛ >= порог else 0.0
-                сдвигП = сдвигП if правП >= порог else 0.0
-            elif max(правЛ, правП) < порог:
-                сдвигЛ = сдвигП = 0.0
-            плотЛ = irnd((цельЛ - эталоны_ровно[з.группа]) / з.высотаСлева)
-            плотП = irnd((цельП - эталоны_ровно[з.группаСправа]) / з.высотаСправа)
-            новыйL = irnd(float(з.lsb) + сдвигЛ) + плотЛ
-            новыйR = irnd(float(з.rsb) + сдвигП) + плотП
+                shift_left = shift_left if correction_left >= threshold_val else 0.0
+                shift_right = shift_right if correction_right >= threshold_val else 0.0
+            elif max(correction_left, correction_right) < threshold_val:
+                shift_left = shift_right = 0.0
+            density_left = irnd((target_left - references_exact[rec.group_id]) / rec.left_height)
+            density_right = irnd((target_right - references_exact[rec.right_group]) / rec.height_right)
+            new_left = irnd(float(rec.lsb) + shift_left) + density_left
+            new_right = irnd(float(rec.rsb) + shift_right) + density_right
         else:
-            сдвигЛ = в_пределе((цельЛ - з.белоеСлева) / з.высотаСлева, з.группа)
-            сдвигП = в_пределе((цельП - з.белоеСправа) / з.высотаСправа, з.группаСправа)
-            новыйL = irnd(float(з.lsb) + сдвигЛ)
-            новыйR = irnd(float(з.rsb) + сдвигП)
-            if rule.per_side and max(abs(новыйL - з.lsb), abs(новыйR - з.rsb)) >= порог:
-                новыйL = новыйL if abs(новыйL - з.lsb) >= порог else з.lsb
-                новыйR = новыйR if abs(новыйR - з.rsb) >= порог else з.rsb
-        if з.имя in fixed:
-            новыйL, новыйR = з.lsb, з.rsb
-            плотЛ = плотП = 0
-        чернила = з.advance - з.lsb - з.rsb
-        items.append(SpacingItem(з.имя, з.код, з.группа, з.advance, з.lsb, з.rsb,
-                                 з.белоеСлева, з.белоеСправа, новыйL, новыйR,
-                                 новыйL + чернила + новыйR, dense_left=плотЛ, dense_right=плотП))
+            shift_left = clamped_shift((target_left - rec.white_left_side) / rec.left_height, rec.group_id)
+            shift_right = clamped_shift((target_right - rec.white_right_side) / rec.height_right, rec.right_group)
+            new_left = irnd(float(rec.lsb) + shift_left)
+            new_right = irnd(float(rec.rsb) + shift_right)
+            if rule.per_side and max(abs(new_left - rec.lsb), abs(new_right - rec.rsb)) >= threshold_val:
+                new_left = new_left if abs(new_left - rec.lsb) >= threshold_val else rec.lsb
+                new_right = new_right if abs(new_right - rec.rsb) >= threshold_val else rec.rsb
+        if rec.gname in fixed:
+            new_left, new_right = rec.lsb, rec.rsb
+            density_left = density_right = 0
+        ink = rec.advance - rec.lsb - rec.rsb
+        items.append(SpacingItem(rec.gname, rec.codepoint, rec.group_id, rec.advance, rec.lsb, rec.rsb,
+                                 rec.white_left_side, rec.white_right_side, new_left, new_right,
+                                 new_left + ink + new_right, dense_left=density_left, dense_right=density_right))
 
     # ── accented glyph — by its base ──
-    измеренные = {}
-    for з in items:
-        if з.name not in измеренные:
-            измеренные[з.name] = з.copy()
-    for и, знак in enumerate(items):
-        if знак.name in fixed:
+    measured = {}
+    for rec in items:
+        if rec.name not in measured:
+            measured[rec.name] = rec.copy()
+    for exc, gl in enumerate(items):
+        if gl.name in fixed:
             continue
-        имя_основы = mark_base(знак.name, знак.code, master, кодГлифа, измеренные)
-        if имя_основы is None:
+        base_name = mark_base(gl.name, gl.code, master, glyph_code, measured)
+        if base_name is None:
             continue
-        основа = измеренные[имя_основы]
-        if основа.group != знак.group:
+        base_item = measured[base_name]
+        if base_item.group != gl.group:
             continue
-        своё = _profile_body(профили.get(знак.name))
-        базы = _profile_body(профили.get(основа.name))
-        if своё is None or базы is None:
+        own_rule = _profile_body(profiles_dict.get(gl.name))
+        component_bases_list = _profile_body(profiles_dict.get(base_item.name))
+        if own_rule is None or component_bases_list is None:
             continue
-        ширина = своё[1] - своё[0]
-        ширина_базы = базы[1] - базы[0]
-        if ширина > ширина_базы + порог:
-            items[и].target_lsb = знак.lsb + основа.delta_left
-            items[и].target_rsb = знак.rsb + основа.delta_right
-            items[и].target_advance = знак.advance + основа.delta_left + основа.delta_right
-            items[и].dense_left, items[и].dense_right = основа.dense_left, основа.dense_right
-            items[и].forced = основа.forced and (основа.delta_left != 0 or основа.delta_right != 0)
-        elif abs(ширина - ширина_базы) <= порог:
-            левое_базы = базы[0] + float(основа.delta_left)
-            правое_базы = float(основа.advance) - базы[1] + float(основа.delta_right)
-            сдвигЛ = irnd(левое_базы - своё[0])
-            сдвигП = irnd(правое_базы - (float(знак.advance) - своё[1]))
-            items[и].target_lsb = знак.lsb + сдвигЛ
-            items[и].target_rsb = знак.rsb + сдвигП
-            items[и].target_advance = знак.advance + сдвигЛ + сдвигП
-            items[и].dense_left, items[и].dense_right = основа.dense_left, основа.dense_right
-            items[и].forced = основа.forced and (сдвигЛ != 0 or сдвигП != 0)
+        adv_width = own_rule[1] - own_rule[0]
+        base_width = component_bases_list[1] - component_bases_list[0]
+        if adv_width > base_width + threshold_val:
+            items[exc].target_lsb = gl.lsb + base_item.delta_left
+            items[exc].target_rsb = gl.rsb + base_item.delta_right
+            items[exc].target_advance = gl.advance + base_item.delta_left + base_item.delta_right
+            items[exc].dense_left, items[exc].dense_right = base_item.dense_left, base_item.dense_right
+            items[exc].forced = base_item.forced and (base_item.delta_left != 0 or base_item.delta_right != 0)
+        elif abs(adv_width - base_width) <= threshold_val:
+            base_left = component_bases_list[0] + float(base_item.delta_left)
+            base_right = float(base_item.advance) - component_bases_list[1] + float(base_item.delta_right)
+            shift_left = irnd(base_left - own_rule[0])
+            shift_right = irnd(base_right - (float(gl.advance) - own_rule[1]))
+            items[exc].target_lsb = gl.lsb + shift_left
+            items[exc].target_rsb = gl.rsb + shift_right
+            items[exc].target_advance = gl.advance + shift_left + shift_right
+            items[exc].dense_left, items[exc].dense_right = base_item.dense_left, base_item.dense_right
+            items[exc].forced = base_item.forced and (shift_left != 0 or shift_right != 0)
 
     # ── composites inherit the base's metrics ──
-    по_имени = {з.name: з for з in items}
-    for i, код, базы in составные:
+    by_name_dict = {rec.name: rec for rec in items}
+    for i, codepoint, component_bases_list in composites:
         if master.name(i) in fixed:
             continue
-        основа = next((по_имени[master.name(б)] for б in базы if master.name(б) in по_имени), None)
-        if основа is None:
+        base_item = next((by_name_dict[master.name(ib)] for ib in component_bases_list if master.name(ib) in by_name_dict), None)
+        if base_item is None:
             continue
-        if not основа.applied(порог):
+        if not base_item.applied(threshold_val):
             continue
         advance = master.advance(i)
-        разница = основа.target_advance - основа.advance
-        if разница == 0:
+        difference = base_item.target_advance - base_item.advance
+        if difference == 0:
             continue
-        рамка = contours_rect(master.contours(i))
-        lsb = irnd(рамка[0]) if рамка else 0
-        rsb = advance - (irnd(рамка[2]) if рамка else 0)
-        items.append(SpacingItem(master.name(i), код, основа.group, advance, lsb, rsb,
-                                 основа.white_left, основа.white_right,
-                                 lsb + основа.delta_left, rsb + основа.delta_right,
-                                 advance + разница, derived=True, dense_left=основа.dense_left,
-                                 dense_right=основа.dense_right))
+        bbox_rect = contours_rect(master.contours(i))
+        lsb = irnd(bbox_rect[0]) if bbox_rect else 0
+        rsb = advance - (irnd(bbox_rect[2]) if bbox_rect else 0)
+        items.append(SpacingItem(master.name(i), codepoint, base_item.group, advance, lsb, rsb,
+                                 base_item.white_left, base_item.white_right,
+                                 lsb + base_item.delta_left, rsb + base_item.delta_right,
+                                 advance + difference, derived=True, dense_left=base_item.dense_left,
+                                 dense_right=base_item.dense_right))
 
     # ── figures — after composites: superior and fractional indices from figure
     # components don't follow them ──
     if rule.figures:
-        items += figure_items(master, rule, эталоны, эталоны_ровно, замеры, шаг, в_пределе, порог,
-                              общая, fixed)
+        items += figure_items(master, rule, reference_values, references_exact, measurements, line_step, clamped_shift, threshold_val,
+                              even, fixed)
 
     # ── punctuation: its own measure, against the stem of an upright letter ──
-    items += [з for з in mark_items(master, items, rule.threshold * upm / 1000, рост, капитель, rule, с_нуля)
-              if з.name not in fixed]
-    ширины = {з.name: з.target_advance for з in items if (общая or с_нуля) and з.applied(порог)}
-    план = SpacingPlan(items, rule, эталоны, master.upm, профили, высотаЗоны,
-                       space_target(master, rule, ширины))
-    план.from_zero = с_нуля
-    if с_нуля_вышло is not None:
-        план.side_h, план.side_source = с_нуля_вышло.side_h, с_нуля_вышло.source
-        план.side_letters = с_нуля_вышло.letters
-        план.zero_scale, план.zero_stem = с_нуля_вышло.scale, с_нуля_вышло.stem
-    return план
+    items += [rec for rec in mark_items(master, items, rule.threshold * upm / 1000, xh, small_caps, rule, from_zero_active)
+              if rec.name not in fixed]
+    advance_widths = {rec.name: rec.target_advance for rec in items if (even or from_zero_active) and rec.applied(threshold_val)}
+    cur_plan = SpacingPlan(items, rule, reference_values, master.upm, profiles_dict, zone_max_height,
+                       space_target(master, rule, advance_widths))
+    cur_plan.from_zero = from_zero_active
+    if from_zero_result is not None:
+        cur_plan.side_h, cur_plan.side_source = from_zero_result.side_h, from_zero_result.source
+        cur_plan.side_letters = from_zero_result.letters
+        cur_plan.zero_scale, cur_plan.zero_stem = from_zero_result.scale, from_zero_result.stem
+    return cur_plan
 
 
 class _ZeroTargets:
@@ -912,7 +912,7 @@ class _ZeroTargets:
     __slots__ = ("targets", "source", "letters", "side_h", "scale", "stem")
 
 
-def _zero_targets(master, замеры, профили, поле, рост, капитель, рукописный, масштаб=None):
+def _zero_targets(master, measurements, profiles_dict, sidebearing, xh, small_caps, is_cursive, scale_factor=None):
     """White area references for a font with no spacing, in order of priority:
 
     0. `scale` — correction to the value guessed from another master of the same font
@@ -931,126 +931,126 @@ def _zero_targets(master, замеры, профили, поле, рост, ка
     None — reference cannot be set"""
     from . import zero
 
-    def поле_сейчас(з):
-        профиль = профили.get(з.имя)
-        if профиль is None:
+    def current_sidebearing(rec):
+        prof = profiles_dict.get(rec.gname)
+        if prof is None:
             return None
-        края = [(л + з.advance - п) / 2.0 for л, п in zip(профиль.left, профиль.right) if л is not None]
-        return sum(края) / len(края) if края else None
+        screen_edges = [(lhs + rec.advance - rhs) / 2.0 for lhs, rhs in zip(prof.left, prof.right) if lhs is not None]
+        return sum(screen_edges) / len(screen_edges) if screen_edges else None
 
     # upright letter — measure of the number from the window and its form in the report
-    прямая = None
-    for к in (0x48, 0x49, 0x4E, 0x41D):
-        з = next((з for з in замеры if з.код == к and з.группа == з.группаСправа), None)
-        if з is not None and поле_сейчас(з) is not None:
-            прямая = з
+    straight_glyph = None
+    for elem in (0x48, 0x49, 0x4E, 0x41D):
+        rec = next((rec for rec in measurements if rec.codepoint == elem and rec.group_id == rec.right_group), None)
+        if rec is not None and current_sidebearing(rec) is not None:
+            straight_glyph = rec
             break
 
     # rule group for capitals and lowercase: in unicase all letters — in one
-    группа = {}
-    for регистр, буквы in (("upper", zero.CAPS), ("lower", zero.SMALL)):
-        коды = {ord(с) for с in буквы} | {zero.TWINS[с] for с in буквы if с in zero.TWINS}
-        свои = [з.группа for з in замеры if з.код in коды]
-        if свои and max(set(свои), key=свои.count) not in группа.values():
-            группа[регистр] = max(set(свои), key=свои.count)
-    полоса = {}
-    for г in группа.values():
-        высоты = [в for з in замеры if з.код is not None and з.группа == г for в in (з.высотаСлева, з.высотаСправа)]
-        if высоты:
-            полоса[г] = median(высоты)
+    group_id = {}
+    for letter_case, sample_letters in (("upper", zero.CAPS), ("lower", zero.SMALL)):
+        codepoints = {ord(val) for val in sample_letters} | {zero.TWINS[val] for val in sample_letters if val in zero.TWINS}
+        own_pairs = [rec.group_id for rec in measurements if rec.codepoint in codepoints]
+        if own_pairs and max(set(own_pairs), key=own_pairs.count) not in group_id.values():
+            group_id[letter_case] = max(set(own_pairs), key=own_pairs.count)
+    band = {}
+    for grp in group_id.values():
+        height_values = [wht for rec in measurements if rec.codepoint is not None and rec.group_id == grp for wht in (rec.left_height, rec.height_right)]
+        if height_values:
+            band[grp] = median(height_values)
 
-    угадано = {}
-    буквы = zero.shapes(master, рост, капитель)
-    формы = zero.guess(master, рост, капитель, рукописный, буквы)
-    for регистр, г in группа.items():
-        if формы.get(регистр) and г in полоса:
-            угадано[г] = формы[регистр] * полоса[г]
+    guessed_targets = {}
+    sample_letters = zero.shapes(master, xh, small_caps)
+    shape_list = zero.guess(master, xh, small_caps, is_cursive, sample_letters)
+    for letter_case, grp in group_id.items():
+        if shape_list.get(letter_case) and grp in band:
+            guessed_targets[grp] = shape_list[letter_case] * band[grp]
 
-    вышло = _ZeroTargets()
-    вышло.targets, вышло.source, вышло.letters = dict(угадано), "guess", ()
-    штамбы = [ф["штамб"] for ф in (буквы["lower"] or буквы["upper"]).values()]
-    вышло.stem = median(штамбы) if штамбы else None
-    if масштаб and угадано:
-        общая = sum(масштаб.values()) / len(масштаб)
-        вышло.targets = {г: т * масштаб.get(г, общая) for г, т in угадано.items()}
-        вышло.source = "carried"
-        поле = 0
-    ручные = {} if масштаб else zero.hand_spaced(master)
-    своё = {}
-    for з in замеры:
-        стороны = ручные.get(з.имя)
-        if стороны and з.группа == з.группаСправа:
-            своё.setdefault(з.группа, []).extend(
-                б for б, есть in ((з.белоеСлева, стороны[0]), (з.белоеСправа, стороны[1])) if есть)
-    if своё:
-        поправки = []
-        for г, белые in своё.items():
-            вышло.targets[г] = sum(белые) / len(белые)
-            if угадано.get(г, 0) > 0:
-                поправки.append(вышло.targets[г] / угадано[г])
-        if поправки:
-            k = sum(поправки) / len(поправки)
-            for г in угадано:
-                if г not in своё:
-                    вышло.targets[г] = угадано[г] * k
-        вышло.source = "hand"
-        вышло.letters = tuple(sorted(ручные))
-    if поле and прямая is not None:
-        цель = (прямая.белоеСлева + прямая.белоеСправа) / 2.0 + (поле - поле_сейчас(прямая)) * прямая.высотаСлева
-        было = вышло.targets.get(прямая.группа)
-        k = цель / было if было and было > 0 else 1.0
-        вышло.targets = {г: т * k for г, т in вышло.targets.items()}
-        вышло.targets[прямая.группа] = цель
-        вышло.source = "set"
-    if not вышло.targets:
+    res = _ZeroTargets()
+    res.targets, res.source, res.letters = dict(guessed_targets), "guess", ()
+    stem_values = [shp["штамб"] for shp in (sample_letters["lower"] or sample_letters["upper"]).values()]
+    res.stem = median(stem_values) if stem_values else None
+    if scale_factor and guessed_targets:
+        even = sum(scale_factor.values()) / len(scale_factor)
+        res.targets = {grp: tok * scale_factor.get(grp, even) for grp, tok in guessed_targets.items()}
+        res.source = "carried"
+        sidebearing = 0
+    hand_spaced_dict = {} if scale_factor else zero.hand_spaced(master)
+    own_rule = {}
+    for rec in measurements:
+        hand_sides = hand_spaced_dict.get(rec.gname)
+        if hand_sides and rec.group_id == rec.right_group:
+            own_rule.setdefault(rec.group_id, []).extend(
+                ib for ib, has_any in ((rec.white_left_side, hand_sides[0]), (rec.white_right_side, hand_sides[1])) if has_any)
+    if own_rule:
+        adjustments = []
+        for grp, white_values in own_rule.items():
+            res.targets[grp] = sum(white_values) / len(white_values)
+            if guessed_targets.get(grp, 0) > 0:
+                adjustments.append(res.targets[grp] / guessed_targets[grp])
+        if adjustments:
+            k = sum(adjustments) / len(adjustments)
+            for grp in guessed_targets:
+                if grp not in own_rule:
+                    res.targets[grp] = guessed_targets[grp] * k
+        res.source = "hand"
+        res.letters = tuple(sorted(hand_spaced_dict))
+    if sidebearing and straight_glyph is not None:
+        dock_target = (straight_glyph.white_left_side + straight_glyph.white_right_side) / 2.0 + (sidebearing - current_sidebearing(straight_glyph)) * straight_glyph.left_height
+        prev_val = res.targets.get(straight_glyph.group_id)
+        k = dock_target / prev_val if prev_val and prev_val > 0 else 1.0
+        res.targets = {grp: tok * k for grp, tok in res.targets.items()}
+        res.targets[straight_glyph.group_id] = dock_target
+        res.source = "set"
+    if not res.targets:
         return None
-    вышло.scale = {г: вышло.targets[г] / у for г, у in угадано.items() if у > 0 and г in вышло.targets}
-    вышло.side_h = None
-    if прямая is not None and прямая.группа in вышло.targets:
-        белое = (прямая.белоеСлева + прямая.белоеСправа) / 2.0
-        поле_H = поле_сейчас(прямая) + (вышло.targets[прямая.группа] - белое) / прямая.высотаСлева
-        вышло.side_h = поле_H * 1000.0 / master.upm
-    return вышло
+    res.scale = {grp: res.targets[grp] / guess_val for grp, guess_val in guessed_targets.items() if guess_val > 0 and grp in res.targets}
+    res.side_h = None
+    if straight_glyph is not None and straight_glyph.group_id in res.targets:
+        white_space = (straight_glyph.white_left_side + straight_glyph.white_right_side) / 2.0
+        sidebearing_h = current_sidebearing(straight_glyph) + (res.targets[straight_glyph.group_id] - white_space) / straight_glyph.left_height
+        res.side_h = sidebearing_h * 1000.0 / master.upm
+    return res
 
 
-def space_target(master, rule=None, ширины=None):
+def space_target(master, rule=None, advance_widths=None):
     """Target for word space width — share of the median lowercase; `widths` —
     glyph widths after calculation (with shared looseness lowercase are
     narrower, and space is measured by them)"""
     rule = rule or SpacingRule()
-    пробел = master.glyph(0x20)
-    if пробел is None:
+    space_widths = master.glyph(0x20)
+    if space_widths is None:
         return None
-    ширина = master.advance(пробел)
-    if ширина <= 0:
+    adv_width = master.advance(space_widths)
+    if adv_width <= 0:
         return None
-    мед = median(lower_widths(master, LOWER, rule.robust_heights, ширины))
-    if not мед > 0:
+    median_value = median(lower_widths(master, LOWER, rule.robust_heights, advance_widths))
+    if not median_value > 0:
         return None
-    цель = rnd(мед * rule.word_gap)
-    выбился = float(ширина) - цель > цель * rule.word_gap_slack
-    if выбился and rule.word_gap_edge:
+    dock_target = rnd(median_value * rule.word_gap)
+    exceeded = float(adv_width) - dock_target > dock_target * rule.word_gap_slack
+    if exceeded and rule.word_gap_edge:
         # to the tolerance edge, one unit inward: a repeated calculation won't touch it
-        цель = math.floor(цель * (1 + rule.word_gap_slack))
-    return SpaceTarget(ширина, int(цель), мед, rule.word_gap, выбился)
+        dock_target = math.floor(dock_target * (1 + rule.word_gap_slack))
+    return SpaceTarget(adv_width, int(dock_target), median_value, rule.word_gap, exceeded)
 
 
-def lower_widths(master, г, robust=False, ширины=None):
+def lower_widths(master, grp, robust=False, advance_widths=None):
     from .geometry import contours_rect
-    upm, капитель, рост = heights(master, robust)
-    капитель = max(капитель, рост + 1)
-    вышло = []
-    for код, i in master.cmap.items():
-        знак = master.glyphs[i]
-        if skipped(код, знак.contours, знак.advance):
+    upm, small_caps, xh = heights(master, robust)
+    small_caps = max(small_caps, xh + 1)
+    res = []
+    for codepoint, i in master.cmap.items():
+        gl = master.glyphs[i]
+        if skipped(codepoint, gl.contours, gl.advance):
             continue
-        if group(код, рост, капитель, upm) != г:
+        if group(codepoint, xh, small_caps, upm) != grp:
             continue
-        рамка = contours_rect(знак.contours)
-        if рамка is None or out_of_line(рамка, капитель if г == UPPER else рост):
+        bbox_rect = contours_rect(gl.contours)
+        if bbox_rect is None or out_of_line(bbox_rect, small_caps if grp == UPPER else xh):
             continue
-        вышло.append(float((ширины or {}).get(знак.name, знак.advance)))
-    return вышло
+        res.append(float((advance_widths or {}).get(gl.name, gl.advance)))
+    return res
 
 
 # ── punctuation ──
@@ -1058,17 +1058,17 @@ def lower_widths(master, г, robust=False, ширины=None):
 class _Norm:
     __slots__ = ("median", "low", "high")
 
-    def __init__(self, м, н, в):
-        self.median = м
-        self.low = н
-        self.high = в
+    def __init__(self, mst, idx, wht):
+        self.median = mst
+        self.low = idx
+        self.high = wht
 
-    def target(self, доля):
-        return min(max(доля, self.low), self.high)
+    def target(self, fraction):
+        return min(max(fraction, self.low), self.high)
 
 
-def _n(*числа):
-    return (_Norm(*числа[:3]), _Norm(*числа[3:]))
+def _n(*values_per_master):
+    return (_Norm(*values_per_master[:3]), _Norm(*values_per_master[3:]))
 
 
 # left — sidebearing after a letter, right — before a letter; as shares of the gap
@@ -1198,29 +1198,29 @@ SYMBOL_DEFAULT_SKIP = ((0x2500, 0x259F), (0xFE10, 0xFE1F), (0xFE30, 0xFE4F), (0x
                        (0xFF00, 0xFFEF), (0x2044, 0x2044), (0x2215, 0x2215))
 
 
-def _default_sign(код):
+def _default_sign(codepoint):
     """A symbol codepoint that fits the general rule from scratch (`SYMBOL_DEFAULT`)"""
     import unicodedata
-    if not is_sign(код) or any(н <= код <= в for н, в in SYMBOL_DEFAULT_SKIP):
+    if not is_sign(codepoint) or any(idx <= codepoint <= wht for idx, wht in SYMBOL_DEFAULT_SKIP):
         return False
-    return unicodedata.category(chr(код)) != "Sk"
+    return unicodedata.category(chr(codepoint)) != "Sk"
 
 
 def stem_sides(master, glyph, y):
     """Stem sidebearings at height y: from the glyph start to the ink and from
     the ink to the advance width end"""
-    шаг = float(master.upm) / 200
-    профиль = ink_profile(master.glyphs[glyph].edges, y - шаг / 2, y + шаг / 2, шаг)
-    if профиль is None:
+    line_step = float(master.upm) / 200
+    prof = ink_profile(master.glyphs[glyph].edges, y - line_step / 2, y + line_step / 2, line_step)
+    if prof is None:
         return None
-    слева = профиль.left[0]
-    справа = профиль.right[0]
-    if слева is None or справа is None:
+    left_xs = prof.left[0]
+    right_xs = prof.right[0]
+    if left_xs is None or right_xs is None:
         return None
-    return (слева, float(master.advance(glyph)) - справа)
+    return (left_xs, float(master.advance(glyph)) - right_xs)
 
 
-def _protruding_sides(master, glyph, поля, верх, rule):
+def _protruding_sides(master, glyph, side_values, top_y, rule):
     """Sidebearings of an upright letter for punctuation with overhang (window correction, outside
     the original rule): if the extreme point of the side lies in the middle of the line
     height (20–80%) and protrudes beyond the stem farther than a short serif
@@ -1229,32 +1229,32 @@ def _protruding_sides(master, glyph, поля, верх, rule):
     of the stem, and punctuation moved away from words by the stem (measured
     23.10.2026). Serifs (even long ones, 8–10% of em) and incoming strokes
     of italics stand at the baseline and top of the line—this does not apply to them"""
-    профиль = ink_profile(master.glyphs[glyph].edges, 0, верх, float(master.upm) / 200)
-    if профиль is None:
-        return поля
-    засечка = rule.serif_depth * master.upm
-    n = len(профиль.left)
+    prof = ink_profile(master.glyphs[glyph].edges, 0, top_y, float(master.upm) / 200)
+    if prof is None:
+        return side_values
+    serif_val = rule.serif_depth * master.upm
+    n = len(prof.left)
 
-    def край(строки, крайний):
-        есть = [(x, i) for i, x in enumerate(строки) if x is not None]
-        if not есть:
+    def edge(fea_lines, extreme_selector):
+        has_any = [(x, i) for i, x in enumerate(fea_lines) if x is not None]
+        if not has_any:
             return None
-        x, i = крайний(есть)
+        x, i = extreme_selector(has_any)
         return x if 0.2 * n <= i <= 0.8 * n else None
 
-    слева, справа = поля
-    край_л = край(профиль.left, min)
-    край_п = край(профиль.right, max)
-    if край_л is not None and слева - край_л > засечка:
-        слева = край_л
-    if край_п is not None:
-        край_п = float(master.advance(glyph)) - край_п
-        if справа - край_п > засечка:
-            справа = край_п
-    return (слева, справа)
+    left_xs, right_xs = side_values
+    left_edge = edge(prof.left, min)
+    right_edge = edge(prof.right, max)
+    if left_edge is not None and left_xs - left_edge > serif_val:
+        left_xs = left_edge
+    if right_edge is not None:
+        right_edge = float(master.advance(glyph)) - right_edge
+        if right_xs - right_edge > serif_val:
+            right_xs = right_edge
+    return (left_xs, right_xs)
 
 
-def mark_items(master, letters, порог, рост, капитель, rule=None, с_нуля=False):
+def mark_items(master, letters, threshold_val, xh, small_caps, rule=None, from_zero_active=False):
     """Spacing for punctuation marks — with codepoint and their variants without codepoint
     («parenleft.case» takes the norm of «(» and is measured against «H»).
 
@@ -1269,120 +1269,120 @@ def mark_items(master, letters, порог, рост, капитель, rule=Non
     «letter + glyph» is compressed the same way as the gap between stems"""
     from .geometry import contours_rect
 
-    def эталон(коды, высота, с_разрядкой=True):
-        for к in коды:
-            i = master.glyph(к)
+    def reference_glyph(codepoints, height_val, with_looseness=True):
+        for elem in codepoints:
+            i = master.glyph(elem)
             if i is None:
                 continue
-            поля = stem_sides(master, i, высота)
-            if поля is None:
+            side_values = stem_sides(master, i, height_val)
+            if side_values is None:
                 continue
             if rule is not None and rule.soft:
-                поля = _protruding_sides(master, i, поля, 2 * высота, rule)
-            имя = master.name(i)
-            своя = next((з for з in letters if з.name == имя and not з.derived), None)
-            if своя is not None and своя.applied(порог):
-                dl, dr = своя.delta_left, своя.delta_right
-                if not с_разрядкой:
-                    dl -= своя.dense_left
-                    dr -= своя.dense_right
-                поля = (поля[0] + float(dl), поля[1] + float(dr))
-            return поля
+                side_values = _protruding_sides(master, i, side_values, 2 * height_val, rule)
+            gname = master.name(i)
+            own_letter = next((rec for rec in letters if rec.name == gname and not rec.derived), None)
+            if own_letter is not None and own_letter.applied(threshold_val):
+                dl, dr = own_letter.delta_left, own_letter.delta_right
+                if not with_looseness:
+                    dl -= own_letter.dense_left
+                    dr -= own_letter.dense_right
+                side_values = (side_values[0] + float(dl), side_values[1] + float(dr))
+            return side_values
         return None
 
-    строчная = эталон([0x6E, 0x43D, 0x48, 0x41D], рост / 2, False)
-    прописная = эталон([0x48, 0x41D], капитель / 2, False)
-    if прописная is None:
-        прописная = строчная
-    if строчная is None and прописная is None:
+    lowercase_ref = reference_glyph([0x6E, 0x43D, 0x48, 0x41D], xh / 2, False)
+    uppercase_ref = reference_glyph([0x48, 0x41D], small_caps / 2, False)
+    if uppercase_ref is None:
+        uppercase_ref = lowercase_ref
+    if lowercase_ref is None and uppercase_ref is None:
         return []
-    строчная_р = эталон([0x6E, 0x43D, 0x48, 0x41D], рост / 2)
-    прописная_р = эталон([0x48, 0x41D], капитель / 2)
-    if прописная_р is None:
-        прописная_р = строчная_р
+    lowercase_ref_sb = reference_glyph([0x6E, 0x43D, 0x48, 0x41D], xh / 2)
+    cap_reference = reference_glyph([0x48, 0x41D], small_caps / 2)
+    if cap_reference is None:
+        cap_reference = lowercase_ref_sb
 
-    нормы = dict(MARK_NORMS)
-    if с_нуля:
-        нормы.update(SYMBOL_NORMS)
-    уже = {з.name for з in letters}
-    основы = {}
-    for код in sorted(master.cmap):
-        if код in нормы:
-            основы.setdefault(master.name(master.cmap[код]), код)
-    вышло = []
+    norms = dict(MARK_NORMS)
+    if from_zero_active:
+        norms.update(SYMBOL_NORMS)
+    already_added = {rec.name for rec in letters}
+    base_codes = {}
+    for codepoint in sorted(master.cmap):
+        if codepoint in norms:
+            base_codes.setdefault(master.name(master.cmap[codepoint]), codepoint)
+    res = []
     for i in range(master.num_glyphs):
-        имя = master.name(i)
-        if имя in уже:
+        gname = master.name(i)
+        if gname in already_added:
             continue
-        коды = master.codes_by_glyph.get(i)
-        свой_код = next((к for к in коды if к in нормы), None) if коды else None
-        норма = None
-        прописной = False
-        if свой_код is not None:
-            норма = нормы[свой_код]
-        elif коды is None and "." in имя:
-            точка = имя.index(".")
-            основа = имя[:точка]
-            if основа in основы:
-                норма = нормы[основы[основа]]
-                хвост = имя[точка:].lower()
-                прописной = "case" in хвост or "cap" in хвост
-        elif с_нуля and коды and any(_default_sign(к) for к in коды):
-            свой_код = next(к for к in коды if _default_sign(к))
-            норма = SYMBOL_DEFAULT
-        поля = прописная if прописной else строчная
-        поля_р = прописная_р if прописной else строчная_р
-        if поля is None:
-            поля = прописная if прописная is not None else строчная
-            поля_р = прописная_р if прописная_р is not None else строчная_р
-        if норма is None or поля is None:
+        codepoints = master.codes_by_glyph.get(i)
+        own_code = next((elem for elem in codepoints if elem in norms), None) if codepoints else None
+        norm = None
+        is_cap_case = False
+        if own_code is not None:
+            norm = norms[own_code]
+        elif codepoints is None and "." in gname:
+            point = gname.index(".")
+            base_item = gname[:point]
+            if base_item in base_codes:
+                norm = norms[base_codes[base_item]]
+                filename_suffix = gname[point:].lower()
+                is_cap_case = "case" in filename_suffix or "cap" in filename_suffix
+        elif from_zero_active and codepoints and any(_default_sign(elem) for elem in codepoints):
+            own_code = next(elem for elem in codepoints if _default_sign(elem))
+            norm = SYMBOL_DEFAULT
+        side_values = uppercase_ref if is_cap_case else lowercase_ref
+        sidebearings_ref = cap_reference if is_cap_case else lowercase_ref_sb
+        if side_values is None:
+            side_values = uppercase_ref if uppercase_ref is not None else lowercase_ref
+            sidebearings_ref = cap_reference if cap_reference is not None else lowercase_ref_sb
+        if norm is None or side_values is None:
             continue
         # composite glyph follows the base; from scratch the base symbol may not be in
         # calculation (½ from .numr and .dnom) — then it is set to the target automatically
-        if master.component_bases(i) and not с_нуля:
+        if master.component_bases(i) and not from_zero_active:
             continue
         advance = master.advance(i)
-        рамка = contours_rect(master.contours(i))
-        if advance <= 0 or рамка is None:
+        bbox_rect = contours_rect(master.contours(i))
+        if advance <= 0 or bbox_rect is None:
             continue
-        lsb = irnd(рамка[0])
-        rsb = advance - irnd(рамка[2])
-        просвет = поля[0] + поля[1]
-        if not просвет > 0:
+        lsb = irnd(bbox_rect[0])
+        rsb = advance - irnd(bbox_rect[2])
+        total_white = side_values[0] + side_values[1]
+        if not total_white > 0:
             continue
-        слева = (поля[1] + float(lsb)) / просвет
-        справа = (float(rsb) + поля[0]) / просвет
-        предел = просвет / 2
+        left_xs = (side_values[1] + float(lsb)) / total_white
+        right_xs = (float(rsb) + side_values[0]) / total_white
+        row_limit = total_white / 2
 
-        def поле(доля, н, было, штамб):
-            if с_нуля:
-                return было + irnd(н.median * просвет - штамб - float(было))
-            сдвиг = min(max(н.target(доля) * просвет - штамб - float(было), -предел), предел)
-            return было + irnd(сдвиг)
+        def sidebearing(fraction, idx, prev_val, stem_value):
+            if from_zero_active:
+                return prev_val + irnd(idx.median * total_white - stem_value - float(prev_val))
+            skew_offset = min(max(idx.target(fraction) * total_white - stem_value - float(prev_val), -row_limit), row_limit)
+            return prev_val + irnd(skew_offset)
 
-        новыйL = поле(слева, норма[0], lsb, поля[1])
-        новыйR = поле(справа, норма[1], rsb, поля[0])
-        плотЛ = плотП = 0
-        if поля_р is not None and поля_р != поля:
+        new_left = sidebearing(left_xs, norm[0], lsb, side_values[1])
+        new_right = sidebearing(right_xs, norm[1], rsb, side_values[0])
+        density_left = density_right = 0
+        if sidebearings_ref is not None and sidebearings_ref != side_values:
             # looseness: a glyph keeps its share of the counter (new if changed)
-            правится = max(abs(новыйL - lsb), abs(новыйR - rsb)) >= порог
-            if not правится:
-                новыйL, новыйR = lsb, rsb
-            долиЛ = норма[0].target(слева) if правится else слева
-            долиП = норма[1].target(справа) if правится else справа
-            просвет_р = поля_р[0] + поля_р[1]
-            плотЛ = irnd(долиЛ * (просвет_р - просвет) - (поля_р[1] - поля[1]))
-            плотП = irnd(долиП * (просвет_р - просвет) - (поля_р[0] - поля[0]))
-            новыйL += плотЛ
-            новыйR += плотП
-        чернила = advance - lsb - rsb
-        вышло.append(SpacingItem(имя, свой_код, OTHER, advance, lsb, rsb, 0.0, 0.0,
-                                 новыйL, новыйR, новыйL + чернила + новыйR,
-                                 dense_left=плотЛ, dense_right=плотП))
-    return вышло
+            needs_edit = max(abs(new_left - lsb), abs(new_right - rsb)) >= threshold_val
+            if not needs_edit:
+                new_left, new_right = lsb, rsb
+            fraction_l = norm[0].target(left_xs) if needs_edit else left_xs
+            fraction_r = norm[1].target(right_xs) if needs_edit else right_xs
+            counter_ref = sidebearings_ref[0] + sidebearings_ref[1]
+            density_left = irnd(fraction_l * (counter_ref - total_white) - (sidebearings_ref[1] - side_values[1]))
+            density_right = irnd(fraction_r * (counter_ref - total_white) - (sidebearings_ref[0] - side_values[0]))
+            new_left += density_left
+            new_right += density_right
+        ink = advance - lsb - rsb
+        res.append(SpacingItem(gname, own_code, OTHER, advance, lsb, rsb, 0.0, 0.0,
+                                 new_left, new_right, new_left + ink + new_right,
+                                 dense_left=density_left, dense_right=density_right))
+    return res
 
 
-def figure_items(master, rule, эталоны, эталоны_ровно, замеры, шаг, в_пределе, порог, общая, fixed):
+def figure_items(master, rule, reference_values, references_exact, measurements, line_step, clamped_shift, threshold_val, even, fixed):
     """Proportional figures 0–9 (window correction, outside the original rule):
     white in the strip from baseline to the median of figure tops, target — white per
     line of the group whose height the figures match: above midpoint between x-height and
@@ -1393,77 +1393,77 @@ def figure_items(master, rule, эталоны, эталоны_ровно, зам
     figure evenness 18.7 % vs. 16.0 % in originals; with this and kerning of
     figure pairs — 12.2 %)"""
     from .geometry import contours_rect
-    цифры = []
-    for к in range(0x30, 0x3A):
-        i = master.glyph(к)
+    is_digit = []
+    for elem in range(0x30, 0x3A):
+        i = master.glyph(elem)
         if i is None or master.component_bases(i):
             continue
-        рамка = contours_rect(master.contours(i))
-        if рамка is None or master.advance(i) <= 0:
+        bbox_rect = contours_rect(master.contours(i))
+        if bbox_rect is None or master.advance(i) <= 0:
             continue
-        цифры.append((к, i, рамка))
-    if len(цифры) < 10 or len({master.advance(i) for _, i, _ in цифры}) == 1:
+        is_digit.append((elem, i, bbox_rect))
+    if len(is_digit) < 10 or len({master.advance(i) for _, i, _ in is_digit}) == 1:
         return []
-    верх = median([р[3] for _, _, р in цифры])
-    _, капитель, рост = heights(master, rule.robust_heights)
-    г = UPPER if верх >= (рост + капитель) / 2 else LOWER
-    if г not in эталоны:
-        г = LOWER if г == UPPER else UPPER
-    if г not in эталоны:
+    top_y = median([rgt[3] for _, _, rgt in is_digit])
+    _, small_caps, xh = heights(master, rule.robust_heights)
+    grp = UPPER if top_y >= (xh + small_caps) / 2 else LOWER
+    if grp not in reference_values:
+        grp = LOWER if grp == UPPER else UPPER
+    if grp not in reference_values:
         return []
-    высоты = [з.высотаСлева for з in замеры if з.группа == г]
-    if not высоты:
+    height_values = [rec.left_height for rec in measurements if rec.group_id == grp]
+    if not height_values:
         return []
-    высота = median(высоты)
-    на_ряд = эталоны[г] / высота
-    на_ряд_ровно = эталоны_ровно[г] / высота
+    height_val = median(height_values)
+    per_row = reference_values[grp] / height_val
+    per_row_flat = references_exact[grp] / height_val
     upm = float(master.upm)
-    вышло = []
-    for к, i, рамка in цифры:
-        знак = master.glyphs[i]
-        if знак.name in fixed:
+    res = []
+    for elem, i, bbox_rect in is_digit:
+        gl = master.glyphs[i]
+        if gl.name in fixed:
             continue
-        профиль = ink_profile(знак.edges, 0.0, верх, шаг)
-        if профиль is None:
+        prof = ink_profile(gl.edges, 0.0, top_y, line_step)
+        if prof is None:
             continue
-        л, п, в = white_soft(профиль, float(знак.advance), rule, upm) if rule.soft \
-            else white(профиль, float(знак.advance), rule.depth * upm)
-        if not в > 0:
+        lhs, rhs, wht = white_soft(prof, float(gl.advance), rule, upm) if rule.soft \
+            else white(prof, float(gl.advance), rule.depth * upm)
+        if not wht > 0:
             continue
-        lsb = irnd(рамка[0])
-        rsb = знак.advance - irnd(рамка[2])
-        плотЛ = плотП = 0
-        if общая:
-            новыйL = irnd(float(lsb) + в_пределе(на_ряд_ровно - л / в, г))
-            новыйR = irnd(float(rsb) + в_пределе(на_ряд_ровно - п / в, г))
+        lsb = irnd(bbox_rect[0])
+        rsb = gl.advance - irnd(bbox_rect[2])
+        density_left = density_right = 0
+        if even:
+            new_left = irnd(float(lsb) + clamped_shift(per_row_flat - lhs / wht, grp))
+            new_right = irnd(float(rsb) + clamped_shift(per_row_flat - rhs / wht, grp))
             if rule.per_side:
-                новыйL = новыйL if abs(новыйL - lsb) >= порог else lsb
-                новыйR = новыйR if abs(новыйR - rsb) >= порог else rsb
-            elif max(abs(новыйL - lsb), abs(новыйR - rsb)) < порог:
-                новыйL, новыйR = lsb, rsb
-            плотЛ = плотП = irnd(на_ряд - на_ряд_ровно)
-            новыйL += плотЛ
-            новыйR += плотП
+                new_left = new_left if abs(new_left - lsb) >= threshold_val else lsb
+                new_right = new_right if abs(new_right - rsb) >= threshold_val else rsb
+            elif max(abs(new_left - lsb), abs(new_right - rsb)) < threshold_val:
+                new_left, new_right = lsb, rsb
+            density_left = density_right = irnd(per_row - per_row_flat)
+            new_left += density_left
+            new_right += density_right
         else:
-            новыйL = irnd(float(lsb) + в_пределе(на_ряд - л / в, г))
-            новыйR = irnd(float(rsb) + в_пределе(на_ряд - п / в, г))
-            if rule.per_side and max(abs(новыйL - lsb), abs(новыйR - rsb)) >= порог:
-                новыйL = новыйL if abs(новыйL - lsb) >= порог else lsb
-                новыйR = новыйR if abs(новыйR - rsb) >= порог else rsb
-        чернила = знак.advance - lsb - rsb
-        вышло.append(SpacingItem(знак.name, к, OTHER, знак.advance, lsb, rsb, л, п,
-                                 новыйL, новыйR, новыйL + чернила + новыйR,
-                                 dense_left=плотЛ, dense_right=плотП))
-    return вышло
+            new_left = irnd(float(lsb) + clamped_shift(per_row - lhs / wht, grp))
+            new_right = irnd(float(rsb) + clamped_shift(per_row - rhs / wht, grp))
+            if rule.per_side and max(abs(new_left - lsb), abs(new_right - rsb)) >= threshold_val:
+                new_left = new_left if abs(new_left - lsb) >= threshold_val else lsb
+                new_right = new_right if abs(new_right - rsb) >= threshold_val else rsb
+        ink = gl.advance - lsb - rsb
+        res.append(SpacingItem(gl.name, elem, OTHER, gl.advance, lsb, rsb, lhs, rhs,
+                                 new_left, new_right, new_left + ink + new_right,
+                                 dense_left=density_left, dense_right=density_right))
+    return res
 
 
 def is_digit_name(name):
     """Digit by glyph name: «one.tf», «two.tnum», «uni0033.osf»"""
-    куски = [к for к in name.split(".") if к]
-    основа = куски[0] if куски else name
-    if основа in ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"):
+    chunks = [elem for elem in name.split(".") if elem]
+    base_item = chunks[0] if chunks else name
+    if base_item in ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"):
         return True
-    if основа.startswith("uni003") and len(основа) == 7 and is_number(ord(основа[-1])):
+    if base_item.startswith("uni003") and len(base_item) == 7 and is_number(ord(base_item[-1])):
         return True
     return False
 

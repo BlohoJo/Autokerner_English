@@ -23,12 +23,12 @@ def safe_name(text):
 def spacing_csv(report):
     """Sidebearing edits (`report.Report.spacing`) — CSV with separator “;”
     (Russian Excel opens it without questions)"""
-    буфер = io.StringIO()
-    w = csv.writer(буфер, delimiter=";", lineterminator="\n")
+    buffer = io.StringIO()
+    w = csv.writer(buffer, delimiter=";", lineterminator="\n")
     w.writerow(["glyph", "master", "lsb", "rsb", "width", "new_lsb", "new_rsb", "new_width"])
-    for п in sorted(report.spacing, key=lambda п: (п.name, п.master)):
-        w.writerow([п.name, п.master, п.lsb, п.rsb, п.advance, п.new_lsb, п.new_rsb, п.new_advance])
-    return буфер.getvalue()
+    for rhs in sorted(report.spacing, key=lambda rhs: (rhs.name, rhs.master)):
+        w.writerow([rhs.name, rhs.master, rhs.lsb, rhs.rsb, rhs.advance, rhs.new_lsb, rhs.new_rsb, rhs.new_advance])
+    return buffer.getvalue()
 
 
 def kerning_fea(plan, w, master="", pairs=None):
@@ -37,48 +37,48 @@ def kerning_fea(plan, w, master="", pairs=None):
 
     `pairs` — {“left|right”: [numbers]} instead of plan pairs (for “append to own”:
     then only they are written, without classes)"""
-    строки = ["# Autokerner — %s" % master if master else "# Autokerner",
+    fea_lines = ["# Autokerner — %s" % master if master else "# Autokerner",
               "", "feature kern {"]
     if pairs is None:
-        имена_л, имена_п = class_names(plan)
-        for номер, знаки in sorted(plan.left_members.items()):
-            строки.append("    @%s = [%s];" % (имена_л[номер], " ".join(знаки)))
-        for номер, знаки in sorted(plan.right_members.items()):
-            строки.append("    @%s = [%s];" % (имена_п[номер], " ".join(знаки)))
-        строки.append("")
-        свои = plan.pairs
+        left_names, right_names = class_names(plan)
+        for seq_no, glyph_list in sorted(plan.left_members.items()):
+            fea_lines.append("    @%s = [%s];" % (left_names[seq_no], " ".join(glyph_list)))
+        for seq_no, glyph_list in sorted(plan.right_members.items()):
+            fea_lines.append("    @%s = [%s];" % (right_names[seq_no], " ".join(glyph_list)))
+        fea_lines.append("")
+        own_pairs = plan.pairs
     else:
-        свои = pairs
-    for ключ in sorted(свои):
-        л, п = ключ.split("|")
-        строки.append("    pos %s %s %d;" % (л, п, int(round(свои[ключ][w]))))
+        own_pairs = pairs
+    for pair_key in sorted(own_pairs):
+        lhs, rhs = pair_key.split("|")
+        fea_lines.append("    pos %s %s %d;" % (lhs, rhs, int(round(own_pairs[pair_key][w]))))
     if pairs is None:
-        for ключ in sorted(plan.cells):
-            число = plan.cells[ключ][w]
-            if число:
-                строки.append("    pos @%s @%s %d;" % (имена_л[ключ >> 16], имена_п[ключ & 0xFFFF], int(round(число))))
-    строки += ["} kern;", ""]
-    return "\n".join(строки)
+        for pair_key in sorted(plan.cells):
+            kern_value = plan.cells[pair_key][w]
+            if kern_value:
+                fea_lines.append("    pos @%s @%s %d;" % (left_names[pair_key >> 16], right_names[pair_key & 0xFFFF], int(round(kern_value))))
+    fea_lines += ["} kern;", ""]
+    return "\n".join(fea_lines)
 
 
 def save(folder, font_name, report_html, report, result, masters, pairs=None):
     """Write to folder: report (HTML), sidebearings (CSV), kerning per master
     (.fea). Returns a list of written files"""
-    основа = safe_name(font_name)
-    файлы = []
+    base_item = safe_name(font_name)
+    file_list = []
 
-    def записать(имя, текст):
-        путь = os.path.join(folder, имя)
-        with open(путь, "w", encoding="utf-8") as f:
-            f.write(текст)
-        файлы.append(путь)
+    def write_file(gname, text_str):
+        file_path = os.path.join(folder, gname)
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(text_str)
+        file_list.append(file_path)
 
-    записать(основа + " — report.html",
-             "<!doctype html><meta charset='utf-8'><title>%s</title>%s" % (основа, report_html))
+    write_file(base_item + " — report.html",
+             "<!doctype html><meta charset='utf-8'><title>%s</title>%s" % (base_item, report_html))
     if report.spacing:
-        записать(основа + " — spacing.csv", spacing_csv(report))
+        write_file(base_item + " — spacing.csv", spacing_csv(report))
     if result.kern is not None:
         for w, m in enumerate(masters):
-            хвост = (" — " + safe_name(m)) if len(masters) > 1 else ""
-            записать("%s — kern%s.fea" % (основа, хвост), kerning_fea(result.kern, w, m, pairs))
-    return файлы
+            filename_suffix = (" — " + safe_name(m)) if len(masters) > 1 else ""
+            write_file("%s — kern%s.fea" % (base_item, filename_suffix), kerning_fea(result.kern, w, m, pairs))
+    return file_list

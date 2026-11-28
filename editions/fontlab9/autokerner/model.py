@@ -64,12 +64,12 @@ class Master:
         # code → glyph number; code at two glyphs — goes to the first, as in cmap
         self.cmap = {}
         for i, g in enumerate(self.glyphs):
-            for код in g.codes:
-                self.cmap.setdefault(код, i)
-        коды = {}
-        for код, i in self.cmap.items():
-            коды.setdefault(i, []).append(код)
-        self.codes_by_glyph = {i: sorted(к) for i, к in коды.items()}
+            for codepoint in g.codes:
+                self.cmap.setdefault(codepoint, i)
+        codepoints = {}
+        for codepoint, i in self.cmap.items():
+            codepoints.setdefault(i, []).append(codepoint)
+        self.codes_by_glyph = {i: sorted(elem) for i, elem in codepoints.items()}
 
     @property
     def num_glyphs(self):
@@ -93,12 +93,12 @@ class Master:
 
     def component_bases(self, i):
         """Numbers of component glyphs of a composite; empty — simple"""
-        вышло = []
-        for имя in self.glyphs[i].components:
-            j = self.index.get(имя)
+        res = []
+        for gname in self.glyphs[i].components:
+            j = self.index.get(gname)
             if j is not None:
-                вышло.append(j)
-        return вышло
+                res.append(j)
+        return res
 
     def with_metrics(self, changes, round_points=None):
         """Master rewritten with new sidebearings: `changes` — name →
@@ -116,19 +116,19 @@ class Master:
             return self
         if round_points is None:
             round_points = self.round_shifted
-        знаки = []
+        glyph_list = []
         for g in self.glyphs:
-            правка = changes.get(g.name)
-            if правка is None:
-                знаки.append(g)
+            spacing_edit = changes.get(g.name)
+            if spacing_edit is None:
+                glyph_list.append(g)
                 continue
-            dx, ширина = правка
-            if round_points and (dx != 0 or ширина != g.advance):
-                контуры = round_contours(g.contours, dx)
+            dx, adv_width = spacing_edit
+            if round_points and (dx != 0 or adv_width != g.advance):
+                shifted_contours = round_contours(g.contours, dx)
             else:
-                контуры = shift_contours(g.contours, dx)
-            знаки.append(Glyph(g.name, g.codes, ширина, контуры, g.components))
-        return Master(self.upm, знаки, self.x_height, self.cap_height, self.label, self.weight,
+                shifted_contours = shift_contours(g.contours, dx)
+            glyph_list.append(Glyph(g.name, g.codes, adv_width, shifted_contours, g.components))
+        return Master(self.upm, glyph_list, self.x_height, self.cap_height, self.label, self.weight,
                       self.round_shifted, self.italic_angle)
 
 

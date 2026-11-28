@@ -23,47 +23,47 @@ from tools.gpos_kerning import GposKerning  # noqa: E402
 
 
 def verify(source_path, export_path):
-    исходник = otf.load_master(source_path)
-    исходник.round_shifted = False
-    итог = auto.run([исходник])
-    файл = TTFont(export_path)
-    кернинг = GposKerning(файл)
-    выгрузка = otf.load_master(export_path)
-    cmap = файл.getBestCmap()
-    имя = {}
-    for g in исходник.glyphs:
+    source_master = otf.load_master(source_path)
+    source_master.round_shifted = False
+    result_obj = auto.run([source_master])
+    ttf_file = TTFont(export_path)
+    kern_options = GposKerning(ttf_file)
+    exported_master = otf.load_master(export_path)
+    cmap = ttf_file.getBestCmap()
+    gname = {}
+    for g in source_master.glyphs:
         if g.codes and g.codes[0] in cmap:
-            имя[g.name] = cmap[g.codes[0]]
-        elif выгрузка.by_name(g.name) is not None:
-            имя[g.name] = g.name
-    имена = [g.name for g in исходник.glyphs if g.name in имя]
-    пары = []
-    for л in имена:
-        for п in имена:
-            надо = итог.kern.value(л, п, 0)
-            есть = кернинг.value(имя[л], имя[п])
-            if надо != есть:
-                пары.append((л, п, надо, есть))
-    поля = []
-    for g in исходник.glyphs:
-        if g.name not in имя:
+            gname[g.name] = cmap[g.codes[0]]
+        elif exported_master.by_name(g.name) is not None:
+            gname[g.name] = g.name
+    name_set = [g.name for g in source_master.glyphs if g.name in gname]
+    pair_dict = []
+    for lhs in name_set:
+        for rhs in name_set:
+            expected_val = result_obj.kern.value(lhs, rhs, 0)
+            has_any = kern_options.value(gname[lhs], gname[rhs])
+            if expected_val != has_any:
+                pair_dict.append((lhs, rhs, expected_val, has_any))
+    side_values = []
+    for g in source_master.glyphs:
+        if g.name not in gname:
             continue
-        h = выгрузка.glyphs[выгрузка.by_name(имя[g.name])]
-        dx, ширина = итог.spacing.get(g.name, {}).get(0, (0, g.advance))
-        if 0x20 in g.codes and 0 in итог.space:
-            ширина = итог.space[0]
+        h = exported_master.glyphs[exported_master.by_name(gname[g.name])]
+        dx, adv_width = result_obj.spacing.get(g.name, {}).get(0, (0, g.advance))
+        if 0x20 in g.codes and 0 in result_obj.space:
+            adv_width = result_obj.space[0]
         r0, r1 = contours_rect(g.contours), contours_rect(h.contours)
-        if h.advance != ширина:
-            поля.append((g.name, "width", h.advance, ширина))
+        if h.advance != adv_width:
+            side_values.append((g.name, "width", h.advance, adv_width))
         if r0 and r1 and abs(r1[0] - (r0[0] + dx)) > 0.51:
-            поля.append((g.name, "shift", round(r1[0] - r0[0], 2), dx))
-    print("glyph pairs checked %d, differs %d %s" % (len(имена) ** 2, len(пары), пары[:6]))
+            side_values.append((g.name, "shift", round(r1[0] - r0[0], 2), dx))
+    print("glyph pairs checked %d, differs %d %s" % (len(name_set) ** 2, len(pair_dict), pair_dict[:6]))
     print("glyphs checked %d of %d, sidebearings differ %d %s" % (
-        len(имена), len(исходник.glyphs), len(поля), поля[:6]))
-    без_пары = [g.name for g in исходник.glyphs if g.name not in имя]
-    if без_пары:
-        print("not matched:", без_пары[:20])
-    return len(пары) + len(поля)
+        len(name_set), len(source_master.glyphs), len(side_values), side_values[:6]))
+    unmatched_glyphs = [g.name for g in source_master.glyphs if g.name not in gname]
+    if unmatched_glyphs:
+        print("not matched:", unmatched_glyphs[:20])
+    return len(pair_dict) + len(side_values)
 
 
 if __name__ == "__main__":

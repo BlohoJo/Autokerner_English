@@ -14,8 +14,8 @@ from autokerner.options import PRESET_NOTES, PRESET_TITLES  # noqa: E402
 _PLACE = re.compile(r"%[-+ 0#]*\d*(?:\.\d+)?[dsf]")
 
 
-def места(текст):
-    return _PLACE.findall(текст)
+def placements(text_str):
+    return _PLACE.findall(text_str)
 
 
 class GermanTextTest(unittest.TestCase):
@@ -25,17 +25,17 @@ class GermanTextTest(unittest.TestCase):
         self.assertEqual(set(ui._PRESET_DE), set(PRESET_NOTES))
 
     def test_same_placeholders(self):
-        for ключ, (ru, en) in ui._TEXT.items():
-            de = ui._TEXT_DE[ключ]
-            self.assertEqual(места(de), места(en), ключ)
-            self.assertEqual(места(ru), места(en), ключ)
-            self.assertEqual(de.count("|"), en.count("|"), ключ)
+        for pair_key, (ru, en) in ui._TEXT.items():
+            de = ui._TEXT_DE[pair_key]
+            self.assertEqual(placements(de), placements(en), pair_key)
+            self.assertEqual(placements(ru), placements(en), pair_key)
+            self.assertEqual(de.count("|"), en.count("|"), pair_key)
 
     def test_progress_messages(self):
-        self.assertEqual([ш.pattern for ш, _ in ui._TR_DE], [ш.pattern for ш, _ in ui._TR_EN])
+        self.assertEqual([sixteenth.pattern for sixteenth, _ in ui._TR_DE], [sixteenth.pattern for sixteenth, _ in ui._TR_EN])
 
     def test_switch(self):
-        было = ui.LANG
+        prev_val = ui.LANG
         try:
             ui.LANG = 2
             self.assertEqual(ui.t("apply"), "Anwenden")
@@ -50,19 +50,19 @@ class GermanTextTest(unittest.TestCase):
             self.assertEqual(ui.t("apply"), "Apply")
             self.assertEqual(ui._n(12000), "12,000")
         finally:
-            ui.LANG = было
+            ui.LANG = prev_val
 
     def test_lang_env(self):
-        было = os.environ.get("AUTOKERNER_LANG")
+        prev_val = os.environ.get("AUTOKERNER_LANG")
         try:
-            for код, номер in (("de", 2), ("ru", 0), ("en", 1)):
-                os.environ["AUTOKERNER_LANG"] = код
-                self.assertEqual(ui._lang(), номер)
+            for codepoint, seq_no in (("de", 2), ("ru", 0), ("en", 1)):
+                os.environ["AUTOKERNER_LANG"] = codepoint
+                self.assertEqual(ui._lang(), seq_no)
         finally:
-            if было is None:
+            if prev_val is None:
                 os.environ.pop("AUTOKERNER_LANG", None)
             else:
-                os.environ["AUTOKERNER_LANG"] = было
+                os.environ["AUTOKERNER_LANG"] = prev_val
 
 
 if __name__ == "__main__":

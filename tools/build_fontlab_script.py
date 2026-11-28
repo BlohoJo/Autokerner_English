@@ -11,13 +11,13 @@ The code inside is the same that the tests check, byte for byte.
 import os
 import sys
 
-КОРЕНЬ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-ПАКЕТ = os.path.join(КОРЕНЬ, "autokerner")
+TEST_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+PACKAGE = os.path.join(TEST_ROOT, "autokerner")
 # fontTools is not in FontLab: reading files (otf.py) is only needed for checks outside it
-МОДУЛИ = ["__init__", "unicode_props", "geometry", "model", "zero_model", "zero", "spacing", "kerning", "options", "auto",
+MODULES_LIST = ["__init__", "unicode_props", "geometry", "model", "zero_model", "zero", "spacing", "kerning", "options", "auto",
           "report", "outcome", "export", "fontlab_bridge", "fontlab_ui"]
 
-ШАПКА = '''#FLM: Autokerner
+HEADER = '''#FLM: Autokerner
 # -*- coding: utf-8 -*-
 """Autokerner {version} for FontLab 8: spacing and kerning for all masters in one run.
 Autokerner for FontLab 8: spacing and kerning with one button on all masters.
@@ -35,7 +35,7 @@ import types as _types
 _MODULES = {{
 '''
 
-ХВОСТ = '''}}
+FOOTER = '''}}
 
 
 def _install():
@@ -60,17 +60,17 @@ main()
 
 
 def build(out_path=None):
-    sys.path.insert(0, КОРЕНЬ)
+    sys.path.insert(0, TEST_ROOT)
     import autokerner
-    out_path = out_path or os.path.join(КОРЕНЬ, "dist", "Autokerner.py")
+    out_path = out_path or os.path.join(TEST_ROOT, "dist", "Autokerner.py")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    части = [ШАПКА.format(version=autokerner.__version__, copyright=autokerner.__copyright__)]
-    for имя in МОДУЛИ:
-        текст = open(os.path.join(ПАКЕТ, имя + ".py"), encoding="utf-8").read()
-        части.append("%r: %r,\n" % (имя, текст))
-    части.append(ХВОСТ.format(order=МОДУЛИ))
+    reason_parts = [HEADER.format(version=autokerner.__version__, copyright=autokerner.__copyright__)]
+    for gname in MODULES_LIST:
+        text_str = open(os.path.join(PACKAGE, gname + ".py"), encoding="utf-8").read()
+        reason_parts.append("%r: %r,\n" % (gname, text_str))
+    reason_parts.append(FOOTER.format(order=MODULES_LIST))
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write("".join(части))
+        f.write("".join(reason_parts))
     return out_path
 
 

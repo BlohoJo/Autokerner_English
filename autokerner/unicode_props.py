@@ -199,7 +199,7 @@ def base_code(code):
     ch = _char(code)
     if ch is None:
         return None
-    разбор = unicodedata.normalize("NFD", ch)
-    if len(разбор) > 1 and all(unicodedata.category(c) == "Mn" for c in разбор[1:]):
-        return ord(разбор[0])
+    decomposed = unicodedata.normalize("NFD", ch)
+    if len(decomposed) > 1 and all(unicodedata.category(c) == "Mn" for c in decomposed[1:]):
+        return ord(decomposed[0])
     return None
