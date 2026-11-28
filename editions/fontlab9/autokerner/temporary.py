@@ -22,7 +22,7 @@ def temporary_font(source_id, master, directory, events=None):
     path = directory / ('autokerner9-' + uuid.uuid4().hex + '.vfj')
     current = fontpr.list_fonts()['fonts']
     if _pending or any(re.fullmatch(r'autokerner9-[0-9a-f]{32}', Path(f['file_name']).stem) for f in current):
-        raise RuntimeError('Предыдущая временная копия ещё не закрыта; новый расчёт запрещён')
+        raise RuntimeError('Previous temporary copy still open; new calculation blocked')
     before = {f['id'] for f in current}
     previous = fontpr.get_active_font().get('id')
     identifier = None
@@ -39,7 +39,7 @@ def temporary_font(source_id, master, directory, events=None):
         matches = [f['id'] for f in fontpr.list_fonts()['fonts']
                    if f['id'] not in before and Path(f['file_name']).stem == path.stem]
         if len(matches) != 1:
-            raise RuntimeError('Не удалось однозначно найти временный документ ' + path.name)
+            raise RuntimeError('Could not unambiguously locate temporary document ' + path.name)
         identifier = matches[0]
         _pending[str(path)] = identifier
         if events is not None:
@@ -57,10 +57,10 @@ def temporary_font(source_id, master, directory, events=None):
                     events.append({'event': 'opened', 'id': identifier, 'file': path.name, 'open_error': True})
             if identifier is not None:
                 if matches != [identifier]:
-                    raise RuntimeError('Временный документ сменил идентификатор; закрытие отменено')
+                    raise RuntimeError('Temporary document changed its ID; closing canceled')
                 checked(fontpr.close_font(font_id=identifier, save=False))
                 if any(f['id'] == identifier for f in fontpr.list_fonts()['fonts']):
-                    raise RuntimeError('FontLab не закрыл временный документ ' + path.name)
+                    raise RuntimeError('FontLab did not close temporary document ' + path.name)
                 if events is not None:
                     events.append({'event': 'closed', 'id': identifier, 'file': path.name})
                 closed = True
@@ -74,7 +74,7 @@ def temporary_font(source_id, master, directory, events=None):
         if previous in {f['id'] for f in fontpr.list_fonts()['fonts']}:
             checked(fontpr.set_active_font(font_id=previous))
         if not closed:
-            raise RuntimeError('Временный документ не закрыт; последующие расчёты заблокированы')
+            raise RuntimeError('Temporary document not closed; subsequent calculations blocked')
 
 
 def copy_metrics(identifier, master, names):
@@ -83,7 +83,7 @@ def copy_metrics(identifier, master, names):
     for name in names:
         row = checked(fontpr.get_glyph_metrics(font_id=identifier, glyph_name=name))
         if row['active_layer_name'] != master:
-            raise RuntimeError('Временная копия выбрала другой мастер: ' + str(row['active_layer_name']))
+            raise RuntimeError('Temporary copy switched to a different master: ' + str(row['active_layer_name']))
         result[name] = (float(row['lsb']), float(row['rsb']), float(row['advance_width']))
     return result
 

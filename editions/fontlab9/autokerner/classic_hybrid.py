@@ -84,7 +84,7 @@ def calculate(source, masters, *, master_names=None, options=None, fixed=(), pro
     if o.spacing and spacing_engine != 'Autokerner':
         proposals = []
         for w, model in enumerate(masters):
-            say('апроши: мастер %d из %d' % (w + 1, len(masters)))
+            say('spacing: master %d of %d' % (w + 1, len(masters)))
             values = native.spacing(source, model, fixed, o, say)
             valid = {g.name for g in model.glyphs} - fixed
             if not set(values) <= valid:
@@ -108,7 +108,7 @@ def calculate(source, masters, *, master_names=None, options=None, fixed=(), pro
         for w, model in enumerate(aligned):
             if kerning_engine == 'Autokerner':
                 def step(row, total, w=w):
-                    say('кернинг: мастер %d из %d, знак %d из %d' % (w + 1, len(masters), row + 1, total))
+                    say('kerning: master %d of %d, glyph %d of %d' % (w + 1, len(masters), row + 1, total))
                 matrix = adjust_values(make_matrix(model, o.kern_law(), common, step), o.kern_round,
                                        irnd(o.kern_max_tight * model.upm / 1000),
                                        irnd(o.kern_max_loose * model.upm / 1000))
@@ -125,7 +125,7 @@ def calculate(source, masters, *, master_names=None, options=None, fixed=(), pro
                                     [any(chr(c).isdigit() for c in g.codes) for g in glyphs],
                                     numbers, [32767] * len(numbers), 0)
             matrices.append(matrix)
-        say('кернинг: классы на все мастера')
+        say('kerning: classes for all masters')
         result.kern = plan_variable(matrices, [m.weight for m in masters], masters[0].upm,
                                     o.kern_rule(), progress=progress)
         worst = {}
@@ -161,7 +161,7 @@ class NativeProvider:
             answer = session._spacing(self.spacing_engine, model, before)
         finally:
             fontpr.set_preferences(patch=prefs)
-        say('апроши: ' + model.label)
+        say('spacing: ' + model.label)
         return answer
 
     def kerning(self, source, model, changes, names, options, say):
@@ -186,7 +186,7 @@ class NativeProvider:
                     done = 0
                     def flush():
                         nonlocal done
-                        say('кернинг: %s, пар %d из %d' % (model.label, done, total))
+                        say('kerning: %s, pairs %d of %d' % (model.label, done, total))
                         response = check(fontpr.run_actions(font_id=identifier, actions=[{
                             'id': 'auto_kern', 'apply': False, 'master_name': model.label, 'pairs': list(batch)}], undo=False))
                         rows = response['metrics_actions'][0]['result']['pairs']
@@ -218,7 +218,7 @@ class NativeProvider:
                     owned.package = owned.font = None
         finally:
             fontpr.set_preferences(patch=prefs)
-        say('кернинг: ' + model.label)
+        say('kerning: ' + model.label)
         return result
 
 

@@ -1,9 +1,9 @@
-"""Картинка «было / стало»: строки, набранные двумя файлами шрифта.
+"""Before/after image: lines set with two font files.
 
-    python3 tools/proof.py было.otf стало.otf картинка.png ["строка" ...]
+    python3 tools/proof.py before.otf after.otf image.png [“line” ...]
 
-Набор — по cmap, ширинам hmtx и кернингу GPOS (`gpos_kerning.py`), без
-подстановок. Рисунок — заливка «чёт-нечет» по ломаным контуров.
+Setting — by cmap, hmtx widths and GPOS kerning (`gpos_kerning.py`), without
+substitutions. Drawing — even-odd fill of contour polylines.
 """
 
 import os
@@ -18,65 +18,65 @@ from autokerner import otf  # noqa: E402
 from autokerner.geometry import polygons  # noqa: E402
 from tools.gpos_kerning import GposKerning  # noqa: E402
 
-СТРОКИ = ["AVATAR To Ty LT «Г» ГОРОД", "Тот УАЗ, ДАЧА. Лёд «ЖЖ»", "Hamburgefonstiv — съешь же ещё",
+PROOF_LINES = ["AVATAR To Ty LT «Г» ГОРОД", "Тот УАЗ, ДАЧА. Лёд «ЖЖ»", "Hamburgefonstiv — съешь же ещё",
           "этих мягких французских булок."]
 
 
-def набрать(путь, строки, кегль, поле=20):
-    шрифт = TTFont(путь)
-    мастер = otf.load_master(путь)
-    кернинг = GposKerning(шрифт)
-    cmap = шрифт.getBestCmap()
-    масштаб = кегль / мастер.upm
-    высота_строки = int(кегль * 1.25)
-    ширина = 0
-    раскладки = []
-    for строка in строки:
-        x, прежний, ряд = 0.0, None, []
-        for буква in строка:
-            имя = cmap.get(ord(буква))
-            if имя is None:
+def typeset(file_path, fea_lines, font_size, sidebearing=20):
+    font_obj = TTFont(file_path)
+    cur_master = otf.load_master(file_path)
+    kern_options = GposKerning(font_obj)
+    cmap = font_obj.getBestCmap()
+    scale_factor = font_size / cur_master.upm
+    line_height = int(font_size * 1.25)
+    adv_width = 0
+    layouts = []
+    for row_offset in fea_lines:
+        x, previous_owner, row_items = 0.0, None, []
+        for letter_char in row_offset:
+            gname = cmap.get(ord(letter_char))
+            if gname is None:
                 continue
-            if прежний is not None:
-                x += кернинг.value(прежний, имя)
-            ряд.append((имя, x))
-            x += мастер.advance(мастер.by_name(имя))
-            прежний = имя
-        раскладки.append(ряд)
-        ширина = max(ширина, int(x * масштаб) + 2 * поле)
-    картинка = Image.new("L", (ширина, высота_строки * len(строки) + 2 * поле), 0)
-    for номер, ряд in enumerate(раскладки):
-        база = поле + int(высота_строки * (номер + 0.8))
-        for имя, x in ряд:
-            g = мастер.glyphs[мастер.by_name(имя)]
-            for полигон in polygons(g.contours):
-                маска = Image.new("1", картинка.size, 0)
-                точки = [(поле + (x + px) * масштаб, база - py * масштаб) for px, py in полигон]
-                if len(точки) > 2:
-                    ImageDraw.Draw(маска).polygon(точки, fill=1)
-                    слой = Image.new("L", картинка.size, 0)
-                    слой.paste(255, mask=маска)
-                    картинка = ImageChops.logical_xor(картинка.convert("1"), слой.convert("1")).convert("L")
-    return ImageChops.invert(картинка)
+            if previous_owner is not None:
+                x += kern_options.value(previous_owner, gname)
+            row_items.append((gname, x))
+            x += cur_master.advance(cur_master.by_name(gname))
+            previous_owner = gname
+        layouts.append(row_items)
+        adv_width = max(adv_width, int(x * scale_factor) + 2 * sidebearing)
+    pixmap = Image.new("L", (adv_width, line_height * len(fea_lines) + 2 * sidebearing), 0)
+    for seq_no, row_items in enumerate(layouts):
+        base_shift = sidebearing + int(line_height * (seq_no + 0.8))
+        for gname, x in row_items:
+            g = cur_master.glyphs[cur_master.by_name(gname)]
+            for poly in polygons(g.contours):
+                mask_image = Image.new("1", pixmap.size, 0)
+                pts = [(sidebearing + (x + px) * scale_factor, base_shift - py * scale_factor) for px, py in poly]
+                if len(pts) > 2:
+                    ImageDraw.Draw(mask_image).polygon(pts, fill=1)
+                    layer_obj = Image.new("L", pixmap.size, 0)
+                    layer_obj.paste(255, mask=mask_image)
+                    pixmap = ImageChops.logical_xor(pixmap.convert("1"), layer_obj.convert("1")).convert("L")
+    return ImageChops.invert(pixmap)
 
 
-def proof(было, стало, выход, строки=None, кегль=64):
-    строки = строки or СТРОКИ
-    a, b = набрать(было, строки, кегль), набрать(стало, строки, кегль)
-    подпись = 28
-    лист = Image.new("L", (max(a.width, b.width), a.height + b.height + 2 * подпись), 255)
-    рисунок = ImageDraw.Draw(лист)
+def proof(prev_val, next_val, output_path, fea_lines=None, font_size=64):
+    fea_lines = fea_lines or PROOF_LINES
+    a, b = typeset(prev_val, fea_lines, font_size), typeset(next_val, fea_lines, font_size)
+    caption = 28
+    page_widget = Image.new("L", (max(a.width, b.width), a.height + b.height + 2 * caption), 255)
+    drawing = ImageDraw.Draw(page_widget)
     try:
-        подписи = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 18)
+        card_lines = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 18)
     except OSError:
-        подписи = ImageFont.load_default()
-    рисунок.text((20, 4), "было: " + os.path.basename(было), fill=0, font=подписи)
-    лист.paste(a, (0, подпись))
-    рисунок.text((20, a.height + подпись + 4), "стало: выгрузка из FontLab после «Применить»", fill=0,
-                 font=подписи)
-    лист.paste(b, (0, a.height + 2 * подпись))
-    лист.save(выход)
-    return выход
+        card_lines = ImageFont.load_default()
+    drawing.text((20, 4), "before: " + os.path.basename(prev_val), fill=0, font=card_lines)
+    page_widget.paste(a, (0, caption))
+    drawing.text((20, a.height + caption + 4), "after: export from FontLab after Apply", fill=0,
+                 font=card_lines)
+    page_widget.paste(b, (0, a.height + 2 * caption))
+    page_widget.save(output_path)
+    return output_path
 
 
 if __name__ == "__main__":

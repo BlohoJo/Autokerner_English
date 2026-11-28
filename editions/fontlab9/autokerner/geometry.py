@@ -1,12 +1,12 @@
-"""Геометрия контуров: габариты, ломаные, профиль чернил.
+"""Contour geometry: bounds, polylines, ink profile.
 
-Перенос исходной программы (Swift). Числа отсюда идут в поля и
-кернинг, поэтому порядок действий повторён дословно: другой порядок даёт
-другие последние биты, а на границе порога — другое решение.
+Port of the original program (Swift). Numbers from here go into sidebearings and
+kerning, so the order of operations is repeated verbatim: a different order gives
+different last bits, and at the threshold boundary — a different decision.
 
-Контур — список вызовов пера в виде fontTools:
-    ("moveTo", (x, y)), ("lineTo", (x, y)), ("curveTo", p1, p2, p3),
-    ("qCurveTo", [вне...], конец или None), ("closePath",), ("endPath",)
+Contour — list of pen calls as fontTools:
+    (“moveTo”, (x, y)), (“lineTo”, (x, y)), (“curveTo”, p1, p2, p3),
+    (“qCurveTo”, [off...], end or None), (“closePath”,), (“endPath”,)
 """
 
 import math
@@ -15,10 +15,10 @@ import struct
 INF = float("inf")
 
 
-# ── округления как в Swift ──
+# ── rounding as in Swift ──
 
 def rnd(x):
-    """`Double.rounded()` Swift: половина — от нуля (у Python `round` — к чётному)"""
+    """`Double.rounded()` Swift: half — away from zero (Python `round` — to even)"""
     if x != x or x in (INF, -INF):
         return x
     if x < 0:
@@ -33,7 +33,7 @@ def irnd(x):
 
 
 def f32(x):
-    """`Float(x)`: двойная точность в одинарную, к ближайшему"""
+    """`Float(x)`: double precision to single, to nearest"""
     return struct.unpack("f", struct.pack("f", x))[0]
 
 
@@ -46,17 +46,17 @@ INT16_MAX = 32767
 
 
 def median(values):
-    """Медиана: у чётного ряда — среднее двух серединных"""
+    """Median: for an even series — average of the two middle values"""
     if not values:
         return 0.0
-    ряд = sorted(values)
-    середина = len(ряд) // 2
-    if len(ряд) % 2 == 1:
-        return ряд[середина]
-    return (ряд[середина - 1] + ряд[середина]) / 2
+    row_items = sorted(values)
+    middle_index = len(row_items) // 2
+    if len(row_items) % 2 == 1:
+        return row_items[middle_index]
+    return (row_items[middle_index - 1] + row_items[middle_index]) / 2
 
 
-# ── габарит: зеркало BoundsPen (fontTools.misc.bezierTools) ──
+# ── bounds: mirror of BoundsPen (fontTools.misc.bezierTools) ──
 
 EPSILON = 1e-10
 
@@ -94,11 +94,11 @@ def _cubic_bounds(p1, p2, p3, p4):
     ay = p4[1] - dy - cy - by
     xRoots = [t for t in _solve_quadratic(ax * 3.0, bx * 2.0, cx) if 0 <= t < 1]
     yRoots = [t for t in _solve_quadratic(ay * 3.0, by * 2.0, cy) if 0 <= t < 1]
-    точки = [(ax * t * t * t + bx * t * t + cx * t + dx,
+    pts = [(ax * t * t * t + bx * t * t + cx * t + dx,
               ay * t * t * t + by * t * t + cy * t + dy) for t in xRoots + yRoots]
-    точки.append(p1)
-    точки.append(p4)
-    return _bounds_of(точки)
+    pts.append(p1)
+    pts.append(p4)
+    return _bounds_of(pts)
 
 
 def _quadratic_bounds(p1, p2, p3):
@@ -107,16 +107,16 @@ def _quadratic_bounds(p1, p2, p3):
     by = (p2[1] - cy) * 2.0
     ax = p3[0] - cx - bx
     ay = p3[1] - cy - by
-    корни = []
+    roots = []
     if ax * 2.0 != 0:
-        корни.append(-bx / (ax * 2.0))
+        roots.append(-bx / (ax * 2.0))
     if ay * 2.0 != 0:
-        корни.append(-by / (ay * 2.0))
-    точки = [(ax * t * t + bx * t + cx, ay * t * t + by * t + cy)
-             for t in корни if 0 <= t < 1]
-    точки.append(p1)
-    точки.append(p3)
-    return _bounds_of(точки)
+        roots.append(-by / (ay * 2.0))
+    pts = [(ax * t * t + bx * t + cx, ay * t * t + by * t + cy)
+             for t in roots if 0 <= t < 1]
+    pts.append(p1)
+    pts.append(p3)
+    return _bounds_of(pts)
 
 
 def _contains(r, p):
@@ -131,74 +131,74 @@ def _updated(r, p):
     return (min(r[0], p[0]), min(r[1], p[1]), max(r[2], p[0]), max(r[3], p[1]))
 
 
-def _unfold_quad(вне, конец, перо):
-    """Свёрнутый ряд внеконтурных точек — в отдельные квадратичные сегменты"""
-    if not вне:
+def _unfold_quad(off_curve, curve_end, pen):
+    """Collapsed series of off-curve points — into separate quadratic segments"""
+    if not off_curve:
         return []
-    сегменты = []
-    for i in range(len(вне) - 1):
-        a, b = вне[i], вне[i + 1]
-        сегменты.append((a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)))
-    сегменты.append((вне[-1], конец if конец is not None else перо))
-    return сегменты
+    line_segments = []
+    for i in range(len(off_curve) - 1):
+        a, b = off_curve[i], off_curve[i + 1]
+        line_segments.append((a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)))
+    line_segments.append((off_curve[-1], curve_end if curve_end is not None else pen))
+    return line_segments
 
 
-def command_points(команда):
-    вид = команда[0]
-    if вид in ("moveTo", "lineTo"):
-        return [команда[1]]
-    if вид == "curveTo":
-        return [команда[1], команда[2], команда[3]]
-    if вид == "qCurveTo":
-        return list(команда[1]) + ([команда[2]] if команда[2] is not None else [])
+def command_points(command):
+    kind_code = command[0]
+    if kind_code in ("moveTo", "lineTo"):
+        return [command[1]]
+    if kind_code == "curveTo":
+        return [command[1], command[2], command[3]]
+    if kind_code == "qCurveTo":
+        return list(command[1]) + ([command[2]] if command[2] is not None else [])
     return []
 
 
 def contour_bounds(commands):
-    """Габарит контура: начало входит лениво,
-    края кривой считаются, только если управляющая точка вышла за рамку"""
-    рамка = None
-    начало = None
-    перо = (0.0, 0.0)
+    """Contour bounds: start enters lazily,
+    curve edges are calculated only if a control point went outside the box"""
+    bbox_rect = None
+    start_time = None
+    pen = (0.0, 0.0)
 
-    for команда in commands:
-        вид = команда[0]
-        if вид == "moveTo":
-            начало = команда[1]
-            перо = команда[1]
-        elif вид == "lineTo":
-            if начало is not None:
-                рамка = _updated(рамка, начало) if рамка else (начало[0], начало[1], начало[0], начало[1])
-                начало = None
-            p = команда[1]
-            рамка = _updated(рамка, p) if рамка else (p[0], p[1], p[0], p[1])
-            перо = p
-        elif вид == "curveTo":
-            if начало is not None:
-                рамка = _updated(рамка, начало) if рамка else (начало[0], начало[1], начало[0], начало[1])
-                начало = None
-            b1, b2, p = команда[1], команда[2], команда[3]
-            рамка = _updated(рамка, p) if рамка else (p[0], p[1], p[0], p[1])
-            if рамка is not None and (not _contains(рамка, b1) or not _contains(рамка, b2)):
-                рамка = _union(рамка, _cubic_bounds(перо, b1, b2, p))
-            перо = p
-        elif вид == "qCurveTo":
-            if начало is not None:
-                рамка = _updated(рамка, начало) if рамка else (начало[0], начало[1], начало[0], начало[1])
-                начало = None
-            for b, p in _unfold_quad(команда[1], команда[2], перо):
-                рамка = _updated(рамка, p) if рамка else (p[0], p[1], p[0], p[1])
-                if рамка is not None and not _contains(рамка, b):
-                    рамка = _union(рамка, _quadratic_bounds(перо, b, p))
-                перо = p
-    if рамка is None:
-        точки = [т for к in commands for т in command_points(к)]
-        return _bounds_of(точки)
-    return рамка
+    for command in commands:
+        kind_code = command[0]
+        if kind_code == "moveTo":
+            start_time = command[1]
+            pen = command[1]
+        elif kind_code == "lineTo":
+            if start_time is not None:
+                bbox_rect = _updated(bbox_rect, start_time) if bbox_rect else (start_time[0], start_time[1], start_time[0], start_time[1])
+                start_time = None
+            p = command[1]
+            bbox_rect = _updated(bbox_rect, p) if bbox_rect else (p[0], p[1], p[0], p[1])
+            pen = p
+        elif kind_code == "curveTo":
+            if start_time is not None:
+                bbox_rect = _updated(bbox_rect, start_time) if bbox_rect else (start_time[0], start_time[1], start_time[0], start_time[1])
+                start_time = None
+            b1, b2, p = command[1], command[2], command[3]
+            bbox_rect = _updated(bbox_rect, p) if bbox_rect else (p[0], p[1], p[0], p[1])
+            if bbox_rect is not None and (not _contains(bbox_rect, b1) or not _contains(bbox_rect, b2)):
+                bbox_rect = _union(bbox_rect, _cubic_bounds(pen, b1, b2, p))
+            pen = p
+        elif kind_code == "qCurveTo":
+            if start_time is not None:
+                bbox_rect = _updated(bbox_rect, start_time) if bbox_rect else (start_time[0], start_time[1], start_time[0], start_time[1])
+                start_time = None
+            for b, p in _unfold_quad(command[1], command[2], pen):
+                bbox_rect = _updated(bbox_rect, p) if bbox_rect else (p[0], p[1], p[0], p[1])
+                if bbox_rect is not None and not _contains(bbox_rect, b):
+                    bbox_rect = _union(bbox_rect, _quadratic_bounds(pen, b, p))
+                pen = p
+    if bbox_rect is None:
+        pts = [tok for elem in commands for tok in command_points(elem)]
+        return _bounds_of(pts)
+    return bbox_rect
 
 
 class Contour:
-    """Контур с габаритом: `xMin, yMin, xMax, yMax`"""
+    """Contour with bounds: `xMin, yMin, xMax, yMax`"""
     __slots__ = ("commands", "rect")
 
     def __init__(self, commands, rect=None):
@@ -210,34 +210,34 @@ class Contour:
         return self.rect[3]
 
 
-def _closed_offcurve(текущий):
-    """Контур TrueType из одних внеконтурных точек (круглая точка, «о»)
-    приходит одним qCurveTo без начала и конца. Начало — середина между
-    последней и первой точками; без него контур начинался бы из (0, 0) и
-    поле знака мерилось бы до начала координат"""
-    if not текущий or текущий[0][0] != "qCurveTo" or текущий[0][2] is not None or len(текущий[0][1]) < 2:
-        return текущий
-    вне = текущий[0][1]
-    старт = ((вне[-1][0] + вне[0][0]) / 2, (вне[-1][1] + вне[0][1]) / 2)
-    return [("moveTo", старт), ("qCurveTo", list(вне), старт)] + текущий[1:]
+def _closed_offcurve(current_segment):
+    """TrueType contour of only off-curve points (round point, “o”)
+    comes as a single qCurveTo without start and end. Start — midpoint between
+    last and first points; without it the contour would start from (0, 0) and
+    the glyph's sidebearing would be measured to the origin"""
+    if not current_segment or current_segment[0][0] != "qCurveTo" or current_segment[0][2] is not None or len(current_segment[0][1]) < 2:
+        return current_segment
+    off_curve = current_segment[0][1]
+    start_point = ((off_curve[-1][0] + off_curve[0][0]) / 2, (off_curve[-1][1] + off_curve[0][1]) / 2)
+    return [("moveTo", start_point), ("qCurveTo", list(off_curve), start_point)] + current_segment[1:]
 
 
 def split_contours(commands):
-    """Поток вызовов пера — в контуры: по
-    closePath / endPath; хвост без закрывающей команды отбрасывается"""
-    вышло = []
-    текущий = []
-    for команда in commands:
-        текущий.append(команда)
-        if команда[0] in ("closePath", "endPath"):
-            if any(command_points(к) for к in текущий):
-                вышло.append(Contour(_closed_offcurve(текущий)))
-            текущий = []
-    return вышло
+    """Stream of pen calls — into contours: by
+    closePath / endPath; tail without a closing command is discarded"""
+    res = []
+    current_segment = []
+    for command in commands:
+        current_segment.append(command)
+        if command[0] in ("closePath", "endPath"):
+            if any(command_points(elem) for elem in current_segment):
+                res.append(Contour(_closed_offcurve(current_segment)))
+            current_segment = []
+    return res
 
 
 def contours_rect(contours):
-    """Габарит всех контуров; пусто — None"""
+    """Bounds of all contours; empty — None"""
     if not contours:
         return None
     r = contours[0].rect
@@ -247,21 +247,21 @@ def contours_rect(contours):
 
 
 def shift_commands(commands, dx):
-    """Вызовы пера, сдвинутые по x"""
-    def т(p):
+    """Pen calls shifted by x"""
+    def tok(p):
         return (p[0] + dx, p[1])
-    вышло = []
-    for к in commands:
-        вид = к[0]
-        if вид in ("moveTo", "lineTo"):
-            вышло.append((вид, т(к[1])))
-        elif вид == "curveTo":
-            вышло.append((вид, т(к[1]), т(к[2]), т(к[3])))
-        elif вид == "qCurveTo":
-            вышло.append((вид, [т(p) for p in к[1]], т(к[2]) if к[2] is not None else None))
+    res = []
+    for elem in commands:
+        kind_code = elem[0]
+        if kind_code in ("moveTo", "lineTo"):
+            res.append((kind_code, tok(elem[1])))
+        elif kind_code == "curveTo":
+            res.append((kind_code, tok(elem[1]), tok(elem[2]), tok(elem[3])))
+        elif kind_code == "qCurveTo":
+            res.append((kind_code, [tok(p) for p in elem[1]], tok(elem[2]) if elem[2] is not None else None))
         else:
-            вышло.append(к)
-    return вышло
+            res.append(elem)
+    return res
 
 
 def shift_contours(contours, dx):
@@ -271,111 +271,111 @@ def shift_contours(contours, dx):
 
 
 def ot_round(v):
-    """`fontTools.misc.roundTools.otRound`: половина — вверх"""
+    """`fontTools.misc.roundTools.otRound`: half — up"""
     return int(math.floor(v + 0.5))
 
 
 def round_contours(contours, dx):
-    """Контуры, сдвинутые по x и с точками на целых — как их перерисовывает
-    `T2CharStringPen(roundTolerance=0.5)` поверх `TransformPen`"""
-    def т(p):
+    """Contours shifted by x and with points on integers — as redrawn by
+    `T2CharStringPen(roundTolerance=0.5)` over `TransformPen`"""
+    def tok(p):
         return (float(ot_round(p[0] + dx)), float(ot_round(p[1])))
-    вышло = []
+    res = []
     for c in contours:
-        команды = []
-        for к in c.commands:
-            вид = к[0]
-            if вид in ("moveTo", "lineTo"):
-                команды.append((вид, т(к[1])))
-            elif вид == "curveTo":
-                команды.append((вид, т(к[1]), т(к[2]), т(к[3])))
-            elif вид == "qCurveTo":
-                команды.append((вид, [т(p) for p in к[1]], т(к[2]) if к[2] is not None else None))
+        pen_commands = []
+        for elem in c.commands:
+            kind_code = elem[0]
+            if kind_code in ("moveTo", "lineTo"):
+                pen_commands.append((kind_code, tok(elem[1])))
+            elif kind_code == "curveTo":
+                pen_commands.append((kind_code, tok(elem[1]), tok(elem[2]), tok(elem[3])))
+            elif kind_code == "qCurveTo":
+                pen_commands.append((kind_code, [tok(p) for p in elem[1]], tok(elem[2]) if elem[2] is not None else None))
             else:
-                команды.append(к)
-        вышло.append(Contour(команды))
-    return вышло
+                pen_commands.append(elem)
+        res.append(Contour(pen_commands))
+    return res
 
 
-# ── ломаные: кривые по 16 шагов ──
+# ── polylines: curves by 16 steps ──
 
 def polygons(contours):
-    вышло = []
-    for контур in contours:
-        точки = []
-        перо = None
-        старт = None
+    res = []
+    for contour_obj in contours:
+        pts = []
+        pen = None
+        start_point = None
 
-        def кубик(p0, a, b, c):
-            for ш in range(1, 17):
-                t = ш / 16
+        def cubic_segment(p0, a, b, c):
+            for sixteenth in range(1, 17):
+                t = sixteenth / 16
                 u = 1 - t
-                точки.append((
+                pts.append((
                     u * u * u * p0[0] + 3 * u * u * t * a[0] + 3 * u * t * t * b[0] + t * t * t * c[0],
                     u * u * u * p0[1] + 3 * u * u * t * a[1] + 3 * u * t * t * b[1] + t * t * t * c[1]))
 
-        for команда in контур.commands:
-            вид = команда[0]
-            if вид == "moveTo":
-                p = команда[1]
-                точки.append(p)
-                перо = p
-                старт = p
-            elif вид == "lineTo":
-                p = команда[1]
-                точки.append(p)
-                перо = p
-            elif вид == "curveTo":
-                if перо is not None:
-                    кубик(перо, команда[1], команда[2], команда[3])
-                перо = команда[3]
-            elif вид == "qCurveTo":
-                вне, конец = команда[1], команда[2]
-                p0 = перо if перо is not None else (старт if старт is not None else (0.0, 0.0))
-                сегменты = []
-                for н, ctrl in enumerate(вне):
-                    if н == len(вне) - 1:
-                        фин = конец if конец is not None else старт
+        for command in contour_obj.commands:
+            kind_code = command[0]
+            if kind_code == "moveTo":
+                p = command[1]
+                pts.append(p)
+                pen = p
+                start_point = p
+            elif kind_code == "lineTo":
+                p = command[1]
+                pts.append(p)
+                pen = p
+            elif kind_code == "curveTo":
+                if pen is not None:
+                    cubic_segment(pen, command[1], command[2], command[3])
+                pen = command[3]
+            elif kind_code == "qCurveTo":
+                off_curve, curve_end = command[1], command[2]
+                p0 = pen if pen is not None else (start_point if start_point is not None else (0.0, 0.0))
+                line_segments = []
+                for idx, ctrl in enumerate(off_curve):
+                    if idx == len(off_curve) - 1:
+                        end_point = curve_end if curve_end is not None else start_point
                     else:
-                        фин = ((ctrl[0] + вне[н + 1][0]) / 2, (ctrl[1] + вне[н + 1][1]) / 2)
-                    if фин is not None:
-                        сегменты.append((ctrl, фин))
-                for ctrl, фин in сегменты:
-                    кубик(p0,
+                        end_point = ((ctrl[0] + off_curve[idx + 1][0]) / 2, (ctrl[1] + off_curve[idx + 1][1]) / 2)
+                    if end_point is not None:
+                        line_segments.append((ctrl, end_point))
+                for ctrl, end_point in line_segments:
+                    cubic_segment(p0,
                           (p0[0] + 2.0 / 3 * (ctrl[0] - p0[0]), p0[1] + 2.0 / 3 * (ctrl[1] - p0[1])),
-                          (фин[0] + 2.0 / 3 * (ctrl[0] - фин[0]), фин[1] + 2.0 / 3 * (ctrl[1] - фин[1])),
-                          фин)
-                    p0 = фин
-                перо = p0
-            elif вид in ("closePath", "endPath"):
-                if точки:
-                    вышло.append(точки)
-                    точки = []
-        if точки:
-            вышло.append(точки)
-    return вышло
+                          (end_point[0] + 2.0 / 3 * (ctrl[0] - end_point[0]), end_point[1] + 2.0 / 3 * (ctrl[1] - end_point[1])),
+                          end_point)
+                    p0 = end_point
+                pen = p0
+            elif kind_code in ("closePath", "endPath"):
+                if pts:
+                    res.append(pts)
+                    pts = []
+        if pts:
+            res.append(pts)
+    return res
 
 
 def polygon_edges(polys):
-    """Рёбра ломаных с непустым ходом по высоте: (низ, верх, ax, ay, bx, by).
-    Ломаных нет вовсе — None: профиля у такого знака нет"""
+    """Polyline edges with non-empty vertical span: (low, high, ax, ay, bx, by).
+    No polylines at all — None: such a glyph has no profile"""
     if not polys:
         return None
-    рёбра = []
-    for полигон in polys:
-        n = len(полигон)
+    edges_list = []
+    for poly in polys:
+        n = len(poly)
         for i in range(n):
-            a = полигон[i]
-            b = полигон[(i + 1) % n]
+            a = poly[i]
+            b = poly[(i + 1) % n]
             if a[1] == b[1]:
                 continue
-            рёбра.append((min(a[1], b[1]), max(a[1], b[1]), a[0], a[1], b[0], b[1]))
-    return рёбра
+            edges_list.append((min(a[1], b[1]), max(a[1], b[1]), a[0], a[1], b[0], b[1]))
+    return edges_list
 
 
 class InkProfile:
-    """Профиль чернил: на каждой строке сетки — крайние x рисунка;
-    None — на этой высоте чернил нет"""
+    """Ink profile: on each grid row — extreme x of the outline;
+    None — no ink at this height"""
     __slots__ = ("low", "step", "left", "right")
 
     def __init__(self, low, step, left, right):
@@ -390,58 +390,58 @@ class InkProfile:
 
 
 def ink_profile(edges, low, high, step):
-    """Снять профиль в полосе `[low, high]`. Тот же ответ, что построчный
-    обход всех рёбер в Swift, но обход идёт по рёбрам: строка y пересекает
-    ребро, если низ ≤ y < верх (то же условие `(a.y <= y) != (b.y <= y)`)"""
+    """Extract profile in the band `[low, high]`. Same answer as row-by-row
+    traversal of all edges in Swift, but traversal goes by edges: row y crosses
+    an edge if low ≤ y < high (same condition `(a.y <= y) != (b.y <= y)`)"""
     if not (step > 0 and high > low) or edges is None:
         return None
-    строк = max(1, int(math.ceil((high - low) / step)))
-    слева = [None] * строк
-    справа = [None] * строк
-    for низ, верх, ax, ay, bx, by in edges:
-        # первая строка, чья высота не ниже низа ребра
-        r = int(math.floor((низ - low) / step - 0.5))
+    num_rows = max(1, int(math.ceil((high - low) / step)))
+    left_xs = [None] * num_rows
+    right_xs = [None] * num_rows
+    for bottom_layout, top_y, ax, ay, bx, by in edges:
+        # first row whose height is not below the edge's low
+        r = int(math.floor((bottom_layout - low) / step - 0.5))
         if r < 0:
             r = 0
-        while r < строк and low + (r + 0.5) * step < низ:
+        while r < num_rows and low + (r + 0.5) * step < bottom_layout:
             r += 1
-        while r > 0 and low + (r - 1 + 0.5) * step >= низ:
+        while r > 0 and low + (r - 1 + 0.5) * step >= bottom_layout:
             r -= 1
-        while r < строк:
+        while r < num_rows:
             y = low + (r + 0.5) * step
-            if y >= верх:
+            if y >= top_y:
                 break
             t = (y - ay) / (by - ay)
             x = ax + (bx - ax) * t
-            л = слева[r]
-            if л is None:
-                слева[r] = x
-                справа[r] = x
+            lhs = left_xs[r]
+            if lhs is None:
+                left_xs[r] = x
+                right_xs[r] = x
             else:
-                if x < л:
-                    слева[r] = x
-                if x > справа[r]:
-                    справа[r] = x
+                if x < lhs:
+                    left_xs[r] = x
+                if x > right_xs[r]:
+                    right_xs[r] = x
             r += 1
-    return InkProfile(low, step, слева, справа)
+    return InkProfile(low, step, left_xs, right_xs)
 
 
 def slant_of(italic_angle):
-    """Сдвиг по x на единицу высоты у курсива: тангенс наклона вправо"""
+    """Shift in x per unit of height for italic: tangent of the rightward slant"""
     if not italic_angle:
         return 0.0
     return math.tan(math.radians(-float(italic_angle)))
 
 
-def deskewed(профиль, сдвиг, y0=0.0):
-    """Профиль курсива, выпрямленный по углу наклона: строка на высоте y
-    сдвинута на −(y − y0)·сдвиг. Просвет двух знаков в одной строке не
-    меняется, меняются крайние точки и тени — как у прямого рисунка"""
-    if профиль is None or not сдвиг:
-        return профиль
-    слева, справа = [], []
-    for i, (л, п) in enumerate(zip(профиль.left, профиль.right)):
-        dx = (профиль.low + (i + 0.5) * профиль.step - y0) * сдвиг
-        слева.append(None if л is None else л - dx)
-        справа.append(None if п is None else п - dx)
-    return InkProfile(профиль.low, профиль.step, слева, справа)
+def deskewed(prof, skew_offset, y0=0.0):
+    """Italic profile, deskewed by the slant angle: a row at height y
+    is shifted by −(y − y0)·shift. The gap between two glyphs on the same row
+    does not change, the extreme points and shadows do — as in an upright outline"""
+    if prof is None or not skew_offset:
+        return prof
+    left_xs, right_xs = [], []
+    for i, (lhs, rhs) in enumerate(zip(prof.left, prof.right)):
+        dx = (prof.low + (i + 0.5) * prof.step - y0) * skew_offset
+        left_xs.append(None if lhs is None else lhs - dx)
+        right_xs.append(None if rhs is None else rhs - dx)
+    return InkProfile(prof.low, prof.step, left_xs, right_xs)

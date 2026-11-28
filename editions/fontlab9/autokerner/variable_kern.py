@@ -26,8 +26,8 @@ def check_preservation_profile(definition):
                      ('CorrectDirection', 'RemoveOverlaps', 'RemoveLoops',
                       'NodesAtExtremesX', 'NodesAtExtremesY', 'CleanUp')})
     if any(values.get(k) != v for k, v in required.items()):
-        raise RuntimeError('Профиль Autokerner9 compatible TT изменён: восстановите '
-                           'профиль из resources перед экспортом VF')
+        raise RuntimeError('Autokerner9 compatible TT profile changed: restore the profile from resources before '
+                           'exporting VF')
 
 
 def _native_export(identifier, directory, profile, plan=None, master=None):
@@ -71,8 +71,8 @@ def _export_native_impl(identifier, directory, profile, plan=None, master=None):
         matching = [str(d) for d in definitions
                     if ('ProfileName = ' + profile) in str(d).splitlines()]
         if len(matching) != 1:
-            raise RuntimeError('Импортируйте resources/Autokerner9-compatible-TT.fl_profile '
-                               'через Файл → Профили экспорта перед экспортом VF')
+            raise RuntimeError('Import resources/Autokerner9-compatible-TT.fl_profile via File → Export Profiles '
+                               'before exporting VF')
         check_preservation_profile(matching[0])
     keys = ['export.profile', 'export.profiles']
     saved = {k: settings.value(k) for k in keys}
@@ -82,9 +82,8 @@ def _export_native_impl(identifier, directory, profile, plan=None, master=None):
         control = fl.ExportControl(); control.load()
         control.profileName = profile
         if control.profileName != profile:
-            raise RuntimeError('Профиль экспорта не установлен: %s. Импортируйте '
-                               'resources/Autokerner9-compatible-TT.fl_profile через '
-                               'Файл → Профили экспорта.' % profile)
+            raise RuntimeError('Export profile not set: %s. Import resources/Autokerner9-compatible-TT.fl_profile via '
+                               'File → Export Profiles.' % profile)
         control.destinationFolder = str(directory)
         control.destinationMode = 3
         control.groupFamily = control.groupProfiles = False
@@ -101,10 +100,10 @@ def _export_native_impl(identifier, directory, profile, plan=None, master=None):
     log_after = output()
     fresh = log_after[len(log_before):] if log_after.startswith(log_before) else log_after
     if any(message in fresh.lower() for message in ('fea compiler error', 'features compilation failed',
-                                                    'ошибка в данных функций', "couldn't merge")):
-        raise RuntimeError('FontLab сообщил об ошибке компиляции; неполный экспорт отклонён:\n' + fresh[-2500:])
+                                                    'error in function data', "couldn't merge")):
+        raise RuntimeError('FontLab reported a compilation error; incomplete export rejected:\n' + fresh[-2500:])
     if len(files) != 1:
-        raise RuntimeError('FontLab не выдал ровно один файл: проверьте журнал экспорта')
+        raise RuntimeError('FontLab did not produce exactly one file: check the export log')
     return files[0]
 
 
@@ -113,16 +112,16 @@ def locations(metadata, font):
     from fontTools.varLib.models import normalizeLocation, piecewiseLinearMap
     axes = metadata.get('axes', [])
     if 'avar' in font and font['avar'].majorVersion >= 2:
-        raise RuntimeError('Экспорт kern с avar v2 пока не проверен')
+        raise RuntimeError('kern export with avar v2 not yet verified')
     tags = [a.axisTag for a in font['fvar'].axes]
     if set(tags) != {a['tag'] for a in axes}:
-        raise RuntimeError('Оси VF не совпали с исходником')
+        raise RuntimeError('VF axes do not match the source')
     ranges = {}
     for axis in axes:
         # VFJ stores design -> user coordinates, opposite to avar's mapping.
         graph = {float(v): float(k) for k, v in axis.get('axisGraph', {}).items()}
         if len(graph) != len(axis.get('axisGraph', {})):
-            raise RuntimeError('Неоднозначное отображение координат оси')
+            raise RuntimeError('Ambiguous axis coordinate mapping')
         default = piecewiseLinearMap(axis['default'], graph) if graph else axis['default']
         ranges[axis['tag']] = (axis.get('designMinimum', axis['minimum']), default,
                                axis.get('designMaximum', axis['maximum']))
@@ -152,11 +151,11 @@ def merge_positioning(variable, masters, metadata):
     for font in masters:
         old = font.getGlyphOrder()
         if len(old) != len(order) or unicode_ids(font) != unicode_gids:
-            raise RuntimeError('Glyph ID / Unicode статического мастера и VF не совпали')
+            raise RuntimeError('Glyph ID / Unicode of static master and VF do not match')
         # FontLab may choose different names for a multiply-encoded glyph
         # (micro vs mu, Delta vs increment). Shared Unicode->GID proves identity.
         if any(a != b and i not in encoded for i, (a, b) in enumerate(zip(old, order))):
-            raise RuntimeError('Неоднозначное соответствие не закодированных глифов')
+            raise RuntimeError('Ambiguous correspondence of unencoded glyphs')
         if old != order:
             font.setGlyphOrder(order)
             # Decode positioning with the VF names, preserving actual glyph IDs.
@@ -201,7 +200,7 @@ def merge_positioning(variable, masters, metadata):
         if 'GPOS' in variable:
             variable['GPOS'].table.remap_device_varidxes(indices, done=done)
     if _gsub_gdef_signature(variable, variable['GDEF'].table if 'GDEF' in variable else None) != gsub_dependency:
-        raise RuntimeError('Изменились классы GDEF, используемые авторским GSUB; экспорт отменён')
+        raise RuntimeError('GDEF classes used by author\'s GSUB changed; export canceled')
     return coords
 
 
@@ -230,13 +229,13 @@ def _base_from_masters(masters, metadata, target):
     from fontTools.varLib import build
     order = masters[0].getGlyphOrder()
     if any(f.getGlyphOrder() != order for f in masters):
-        raise RuntimeError('Имена/порядок статических мастеров различаются; резервная сборка отменена')
+        raise RuntimeError('Static master names/order differ; fallback assembly canceled')
     # varLib can warn and omit incompatible gvar deltas. Make this a hard error
     # before building, rather than silently delivering a partly static font.
     for name in order:
         shapes = [f['glyf'][name] for f in masters]
         if any(g.isComposite() != shapes[0].isComposite() for g in shapes):
-            raise RuntimeError('Несовместимый тип контуров: ' + name)
+            raise RuntimeError('Incompatible contour type: ' + name)
         if shapes[0].isComposite():
             signatures = [[(c.glyphName, c.getComponentInfo()[1][:4]) for c in g.components] for g in shapes]
         else:
@@ -244,11 +243,11 @@ def _base_from_masters(masters, metadata, target):
                            tuple(flag & 1 for flag in g.getCoordinates(f['glyf'])[2]))
                           for g, f in zip(shapes, masters)]
         if any(s != signatures[0] for s in signatures):
-            raise RuntimeError('Несовместимые мастера глифа: ' + name)
+            raise RuntimeError('Incompatible glyph masters: ' + name)
     if any(('GSUB' in f) != ('GSUB' in masters[0]) for f in masters):
-        raise RuntimeError('GSUB различается между мастерами; безопасный резервный экспорт невозможен')
+        raise RuntimeError('GSUB differs between masters; safe fallback export is not possible')
     if 'GSUB' in masters[0] and any(f.reader['GSUB'] != masters[0].reader['GSUB'] for f in masters):
-        raise RuntimeError('GSUB различается между мастерами; безопасный резервный экспорт невозможен')
+        raise RuntimeError('GSUB differs between masters; safe fallback export is not possible')
     doc = DesignSpaceDocument()
     axes = metadata['axes']
     for item in axes:
@@ -282,7 +281,7 @@ def _base_from_masters(masters, metadata, target):
         logger.removeHandler(handler)
     try:
         if warnings:
-            raise RuntimeError('Резервная сборка выдала предупреждение; файл не создан: ' + '\n'.join(warnings))
+            raise RuntimeError('Fallback build produced a warning; file not created: ' + '\n'.join(warnings))
         variable.save(target)
     finally:
         variable.close()
@@ -292,11 +291,11 @@ def export_variable(source, plan, target, workdir, events, evidence=None, valida
     from fontTools.ttLib import TTFont
     target = Path(target)
     if target.suffix.lower() != '.ttf':
-        raise ValueError('Для VF нужен файл .ttf')
+        raise ValueError('VF requires a .ttf file')
     if target.exists():
-        raise FileExistsError('Файл уже существует; выберите новое имя')
+        raise FileExistsError('File already exists; choose a new name')
     if not plan['body'].strip():
-        raise RuntimeError('Этот маршрут требует явную текстовую kern')
+        raise RuntimeError('This route requires explicit text kern')
     identifier = source.package.fgId
     scratch = Path(tempfile.mkdtemp(prefix='.vf-export-', dir=str(workdir)))
     opened = []
@@ -329,7 +328,7 @@ def export_variable(source, plan, target, workdir, events, evidence=None, valida
             _base_from_masters(masters, plan['metadata'], native)
         variable = TTFont(native); opened.append(variable)
         if 'fvar' not in variable:
-            raise RuntimeError('Нативный экспорт не является VF')
+            raise RuntimeError('Native export is not a VF')
         # The native import can round axis mappings before VFJ sees them.
         # Recover only a proven, unchanged imported mapping from its source TTF.
         axis_result = axis_map.restore(variable, plan.get('axis_reference'), axis_map.native_axes(source.package))
@@ -361,9 +360,9 @@ def export_variable(source, plan, target, workdir, events, evidence=None, valida
         check.ensureDecompiled()
         for tag, binary in retained.items():
             if check.reader[tag] != binary:
-                raise RuntimeError('Изменилась таблица вне позиционирования: ' + tag)
+                raise RuntimeError('Table changed outside positioning: ' + tag)
         if validate is not None and not validate():
-            raise RuntimeError('Шрифт изменён во время экспорта. Файл не записан; пересчитайте.')
+            raise RuntimeError('Font changed during export. File not written; recalculate.')
         axis_map.verify_reference(plan.get('axis_reference'), axis_map.native_axes(source.package))
         # Never overwrite a user's font. Exclusive creation also closes the race.
         created = False
@@ -391,7 +390,7 @@ def export_masters(source, plan, target, workdir, events, validate):
     from fontTools.ttLib import TTFont
     target = Path(target)
     if target.exists():
-        raise FileExistsError('Папка уже существует; выберите новое имя')
+        raise FileExistsError('Folder already exists; choose a new name')
     scratch = Path(tempfile.mkdtemp(prefix='.mm-export-', dir=str(workdir)))
     written = []
     created = False
@@ -404,11 +403,11 @@ def export_masters(source, plan, target, workdir, events, validate):
             with TTFont(path) as check:
                 check.ensureDecompiled()
                 if 'fvar' in check:
-                    raise RuntimeError('Нативный экспорт мастера оказался вариативным')
+                    raise RuntimeError('Native master export turned out variable')
             name = '%02d-%s.ttf' % (i + 1, re.sub(r'[^\w.-]', '_', master))
             paths.append((path, name))
         if not validate():
-            raise RuntimeError('Шрифт изменён во время экспорта. Файлы не записаны; пересчитайте.')
+            raise RuntimeError('Font changed during export. Files not written; recalculate.')
         target.mkdir(); created = True
         try:
             for path, name in paths:

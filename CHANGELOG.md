@@ -1,4 +1,4 @@
-# Changes / Изменения
+# Changes
 
 ## 1.0.1 — 2026-11-07 · FontLab 8 / browser
 
@@ -11,7 +11,7 @@
 - Existing UI, Fine-tuning, RU/EN/DE, author/support links and kerning defaults retained.
 - Matching browser archive rebuilt. Updating this repository does not deploy the separate website.
 
-RU: исправлены апроши составных букв; прежний интерфейс и настройки сохранены.
+Summary: composite-letter sidebearings fixed; the previous interface and settings are retained.
 
 ## FL9 0.1.0-beta.1 — 2026-11-07 · separate public beta
 
@@ -23,7 +23,7 @@ RU: исправлены апроши составных букв; прежни�
 - macOS FontLab 9.0.9806 coverage; Windows unverified. Preview does not shape
   authored text kern; exact avar coverage is one-axis Nunito, v1.
 
-RU: отдельная бета гибрида FontLab 9; решение о применении остаётся за дизайнером.
+Summary: a separate FontLab 9 hybrid beta; the decision to apply remains with the designer.
 
 ## 1.0.0 — 2026-11-06
 
@@ -33,8 +33,8 @@ RU: отдельная бета гибрида FontLab 9; решение о пр
 - Script and browser builds rebuilt from the same versioned source; installation archives include license and checksums.
 - No hybrid FontLab 9 engines in this release. Historical FontLab 8.4.3 macOS coverage; no fresh FontLab 8 or Windows runtime verification on the release machine.
 
-Обычная версия для FontLab 8. Исправлена защита от устаревшего расчёта: ручные изменения пар и классов после расчёта блокируют применение. Алгоритмы апрошей и кернинга прежние. Сборки и документация обновлены. Гибрид для FontLab 9 развивается отдельно и в выпуск не включён.
+Regular edition for FontLab 8. The stale-calculation guard is fixed: manual changes to pairs and classes after Calculate block Apply. The spacing and kerning algorithms are unchanged. Builds and documentation updated. The FontLab 9 hybrid is developed separately and is not included in this release.
 
 Known limits remain: inspect generated spacing visually; joined scripts need manual handling; normal spacing can change monospaced widths; replacing `kern` feature text removes handwritten rules; a kerning-pair budget can omit weaker proposals. Save a source copy before applying.
 
-Ограничения сохраняются: нужен оптический просмотр; соединяемые письменности требуют ручной работы; обычная расстановка может менять моноширинные метрики; снятие feature `kern` затрагивает ручной код; предел пар может отсечь часть предложений. Перед применением сохраните копию источника.
+Limits remain: optical review is needed; connected scripts require manual work; normal spacing can change monospaced metrics; removing the `kern` feature affects handwritten code; the pair limit can cut off some proposals. Save a copy of the source before applying.

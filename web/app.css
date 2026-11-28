@@ -1,5 +1,5 @@
-/* Автокернер, веб-версия. Всё — внутри #ak-app: страница сайта и её
-   виджеты стилями не задеваются. Кнопки — цветом кнопок сайта. */
+/* Autokerner, web version. Everything is inside #ak-app: the site's page and its
+   widgets are not touched by these styles. Buttons use the site's button colour. */
 #ak-app {
   --ak-accent: var(--color-btn-bg, #96E354);
   --ak-accent-hover: #85d343;
@@ -10,8 +10,8 @@
   --ak-blue: #2B2FE6;
   --ak-red: #D93A26;
   box-sizing: border-box;
-  /* шире колонки текста статьи (около 75 знаков): во всю страницу до 1280px,
-     по центру страницы, с полями 16px — без transform, чтобы текст не мылился */
+  /* wider than the article's text column (about 75 characters): full page width up to 1280px,
+     centred on the page, with 16px margins — no transform, so the text does not blur */
   width: min(1280px, calc(100vw - 32px));
   margin: 0 0 0 calc(50% - min(640px, 50vw - 16px));
   padding: 8px 0 48px;
@@ -20,7 +20,7 @@
   font-size: 15px;
   line-height: 1.45;
   text-align: left;
-  /* статья включает автоперенос (lang="ru") — в подписях инструмента он не нужен */
+  /* the article enables automatic hyphenation (lang="ru") — the tool's labels do not need it */
   -webkit-hyphens: manual;
   hyphens: manual;
 }
@@ -31,7 +31,7 @@
 #ak-app .ak-muted { color: var(--ak-muted); }
 #ak-app .ak-num { font-variant-numeric: tabular-nums; }
 
-/* кнопки — как у остальных инструментов сайта */
+/* buttons — like the site's other tools */
 #ak-app .ak-btn {
   -webkit-appearance: none; appearance: none; border: 0; border-radius: 2px; cursor: pointer;
   background: var(--ak-accent); color: var(--ak-ink);
@@ -45,7 +45,7 @@
 #ak-app .ak-btn.ak-quiet:hover { background: #E8EAE6; }
 #ak-app .ak-btn.ak-wide { width: 100%; padding: 13px 14px; font-size: 15px; }
 
-/* поле для файла */
+/* file drop area */
 #ak-app .ak-drop {
   border: 2px dashed #C8CCC6; border-radius: 6px; padding: 48px 24px; text-align: center;
   transition: border-color .2s, background .2s;
@@ -57,7 +57,7 @@
 #ak-app .ak-engine { margin-top: 12px; font-size: 13px; color: var(--ak-muted); min-height: 19px; text-align: center; }
 #ak-app .ak-error { color: var(--ak-red); }
 
-/* шрифт */
+/* font */
 #ak-app .ak-font {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   padding: 16px 20px; background: var(--ak-soft); border-radius: 6px; margin-bottom: 24px;
@@ -67,7 +67,7 @@
 #ak-app .ak-font .ak-btn.ak-quiet { background: #fff; }
 #ak-app .ak-font .ak-btn.ak-quiet:hover { background: #fff; box-shadow: 0 0 0 1px var(--ak-line); }
 
-/* настройки и итог */
+/* settings and result */
 #ak-app .ak-main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 32px; align-items: start; }
 @media (max-width: 900px) { #ak-app .ak-main { grid-template-columns: minmax(0, 1fr); } }
 #ak-app .ak-side { display: block; }
@@ -87,7 +87,7 @@
 #ak-app .ak-fine .ak-h5 { font-size: 13px; font-weight: 600; margin: 14px 0 6px; color: var(--ak-muted); text-transform: uppercase; letter-spacing: .04em; }
 #ak-app .ak-row { display: grid; grid-template-columns: 1fr 132px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
 #ak-app .ak-row select, #ak-app .ak-row input { padding: 6px 8px; }
-/* над нижней панелью сайта на телефоне (её высота — --sp-mbar-h), на десктопе её нет */
+/* above the site's bottom bar on phones (its height is --sp-mbar-h); there is none on desktop */
 #ak-app .ak-run { position: sticky; bottom: var(--sp-mbar-h, 0px); background: #fff; padding: 12px 0 4px; z-index: 1; }
 #ak-app .ak-status { font-size: 13px; color: var(--ak-muted); margin-top: 10px; min-height: 19px; }
 #ak-app .ak-bar { height: 4px; background: var(--ak-soft); border-radius: 2px; overflow: hidden; margin-top: 8px; }

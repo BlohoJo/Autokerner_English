@@ -1,6 +1,6 @@
-/* Автокернер, веб-версия: страница. Расчёт — в отдельном потоке (Pyodide),
-   шрифт никуда не уходит. Всё живёт внутри #ak-app и ничего не трогает
-   снаружи: ни стили сайта, ни его виджеты. */
+/* Autokerner, web version: the page. The calculation runs in a separate thread (Pyodide);
+   the font never leaves the computer. Everything lives inside #ak-app and touches nothing
+   outside: neither the site's styles nor its widgets. */
 (function () {
   'use strict';
   var root = document.getElementById('ak-app');
@@ -8,49 +8,43 @@
   root.setAttribute('data-ak-ready', '1');
 
   var DATA = __AK_DATA__;
-  // язык — как у сайта: английская версия открывается с ?lang=en
+  // language — as on the site: the English version opens with ?lang=en
   var EN = /(^|[?&])lang=en(&|$)/.test(location.search);
   var L = EN ? 1 : 0;
   var W = {
-    drop_title: ['Перетащите сюда файл шрифта', 'Drop a font file here'],
-    pick: ['Выбрать файл', 'Choose a file'],
-    drop_note: ['TTF, OTF, WOFF или WOFF2, статичное начертание. Файл не покидает ваш компьютер: расчёт идёт прямо в браузере.',
-                'TTF, OTF, WOFF or WOFF2, a static style. The file never leaves your computer: everything runs in your browser.'],
-    engine_loading: ['Загружаю движок расчёта — около 15 МБ, только в первый раз…', 'Loading the engine — about 15 MB, first time only…'],
-    engine_failed: ['Движок не загрузился: %s. Обновите страницу.', 'The engine did not load: %s. Please reload the page.'],
-    reading: ['Читаю шрифт…', 'Reading the font…'],
-    err_variable: ['Это вариативный шрифт. Веб-версия правит статичные начертания; для вариативных есть сценарий Автокернер для FontLab 8.',
-                   'This is a variable font. The web version works on static styles; for variable fonts there is the Autokerner script for FontLab 8.'],
-    err_collection: ['Это коллекция (TTC). Сохраните начертания отдельными файлами.', 'This is a font collection (TTC). Save the styles as separate files.'],
-    err_not_a_font: ['Это не файл шрифта, или он повреждён.', 'This is not a font file, or it is damaged.'],
-    err_no_outlines: ['В шрифте нет контуров TrueType или CFF.', 'The font has no TrueType or CFF outlines.'],
-    another: ['Другой файл', 'Another file'],
-    meta: ['%s знаков · %s · %s · UPM %s', '%s glyphs · %s · %s · UPM %s'],
-    meta_kern: ['кернинг: %s пар', 'kerning: %s pairs'],
-    meta_nokern: ['без кернинга', 'no kerning'],
-    big: ['Большой шрифт: расчёт займёт несколько минут.', 'A big font: the calculation will take a few minutes.'],
-    download: ['Скачать шрифт', 'Download the font'],
-    fea: ['Кернинг .fea', 'Kerning .fea'],
-    csv: ['Поля .csv', 'Sidebearings .csv'],
-    first: ['Выберите, что считать, и нажмите «Посчитать».', 'Choose what to calculate and press Calculate.'],
-    done: ['Посчитано за %s с. Новый файл — кнопкой «Скачать шрифт».', 'Calculated in %s s. Get the new file with Download the font.'],
-    check_ok: ['Новый файл прочитан обратно и сверен с расчётом: всё сходится.', 'The new file was read back and checked against the calculation: everything matches.'],
-    check_bad: ['Сверка нашла расхождения: %s. Напишите, пожалуйста, на pavljenko@ya.ru — пришлите шрифт, если можно.',
-                'The check found differences: %s. Please write to pavljenko@ya.ru, with the font if you can.'],
-    kept: ['Имя шрифта, контуры и прочие таблицы прежние: меняются только поля, ширины и кернинг.',
-           'The font name, outlines and other tables stay as they were: only sidebearings, widths and kerning change.'],
-    now: ['Сейчас', 'Now'],
-    after: ['После', 'After'],
-    preview_hint: ['Строки набраны самими файлами — исходным и новым, с их кернингом. Синим — знаки с новыми полями.',
-                   'Both lines are set with the files themselves — the original and the new one, with their kerning. Blue — glyphs with new sidebearings.'],
-    size: ['Кегль', 'Size'],
-    not_yet: ['Здесь появится итог расчёта.', 'The result will appear here.'],
-    edits_hint: ['Поиск по символу или имени знака показывает все его пары.', 'Searching by character or glyph name lists all pairs of a glyph.'],
-    writing: ['записываю шрифт', 'writing the font'],
-    checking: ['сверяю записанное', 'checking the result'],
-    stopped: ['Остановлено. Шрифт не менялся.', 'Stopped. Nothing was changed.'],
-    foot: ['Расчёт идёт в вашем браузере, файл никуда не загружается. Автокернер бесплатный, с открытым кодом. Для FontLab 8 есть <a href="/product/autokerner">сценарий</a> с тем же расчётом — он работает и с вариативными шрифтами. Нашли ошибку? <a href="mailto:pavljenko@ya.ru">pavljenko@ya.ru</a>',
-           'Everything runs in your browser; the file is not uploaded anywhere. Autokerner is free and open source. There is also a <a href="/product/autokerner?lang=en">script for FontLab 8</a> with the same calculation — it works with variable fonts too. Found a bug? <a href="mailto:pavljenko@ya.ru">pavljenko@ya.ru</a>'],
+    drop_title: ['Drop a font file here', 'Drop a font file here'],
+    pick: ['Choose a file', 'Choose a file'],
+    drop_note: ['TTF, OTF, WOFF or WOFF2, a static style. The file never leaves your computer: everything runs in your browser.', 'TTF, OTF, WOFF or WOFF2, a static style. The file never leaves your computer: everything runs in your browser.'],
+    engine_loading: ['Loading the engine — about 15 MB, first time only…', 'Loading the engine — about 15 MB, first time only…'],
+    engine_failed: ['The engine did not load: %s. Please reload the page.', 'The engine did not load: %s. Please reload the page.'],
+    reading: ['Reading the font…', 'Reading the font…'],
+    err_variable: ['This is a variable font. The web version works on static styles; for variable fonts there is the Autokerner script for FontLab 8.', 'This is a variable font. The web version works on static styles; for variable fonts there is the Autokerner script for FontLab 8.'],
+    err_collection: ['This is a font collection (TTC). Save the styles as separate files.', 'This is a font collection (TTC). Save the styles as separate files.'],
+    err_not_a_font: ['This is not a font file, or it is damaged.', 'This is not a font file, or it is damaged.'],
+    err_no_outlines: ['The font has no TrueType or CFF outlines.', 'The font has no TrueType or CFF outlines.'],
+    another: ['Another file', 'Another file'],
+    meta: ['%s glyphs · %s · %s · UPM %s', '%s glyphs · %s · %s · UPM %s'],
+    meta_kern: ['kerning: %s pairs', 'kerning: %s pairs'],
+    meta_nokern: ['no kerning', 'no kerning'],
+    big: ['A big font: the calculation will take a few minutes.', 'A big font: the calculation will take a few minutes.'],
+    download: ['Download the font', 'Download the font'],
+    fea: ['Kerning .fea', 'Kerning .fea'],
+    csv: ['Sidebearings .csv', 'Sidebearings .csv'],
+    first: ['Choose what to calculate and press Calculate.', 'Choose what to calculate and press Calculate.'],
+    done: ['Calculated in %s s. Get the new file with Download the font.', 'Calculated in %s s. Get the new file with Download the font.'],
+    check_ok: ['The new file was read back and checked against the calculation: everything matches.', 'The new file was read back and checked against the calculation: everything matches.'],
+    check_bad: ['The check found differences: %s. Please write to pavljenko@ya.ru, with the font if you can.', 'The check found differences: %s. Please write to pavljenko@ya.ru, with the font if you can.'],
+    kept: ['The font name, outlines and other tables stay as they were: only sidebearings, widths and kerning change.', 'The font name, outlines and other tables stay as they were: only sidebearings, widths and kerning change.'],
+    now: ['Now', 'Now'],
+    after: ['After', 'After'],
+    preview_hint: ['Both lines are set with the files themselves — the original and the new one, with their kerning. Blue — glyphs with new sidebearings.', 'Both lines are set with the files themselves — the original and the new one, with their kerning. Blue — glyphs with new sidebearings.'],
+    size: ['Size', 'Size'],
+    not_yet: ['The result will appear here.', 'The result will appear here.'],
+    edits_hint: ['Searching by character or glyph name lists all pairs of a glyph.', 'Searching by character or glyph name lists all pairs of a glyph.'],
+    writing: ['writing the font', 'writing the font'],
+    checking: ['checking the result', 'checking the result'],
+    stopped: ['Stopped. Nothing was changed.', 'Stopped. Nothing was changed.'],
+    foot: ['Everything runs in your browser; the file is not uploaded anywhere. Autokerner is free and open source. There is also a <a href="/product/autokerner?lang=en">script for FontLab 8</a> with the same calculation — it works with variable fonts too. Found a bug? <a href="mailto:pavljenko@ya.ru">pavljenko@ya.ru</a>', 'Everything runs in your browser; the file is not uploaded anywhere. Autokerner is free and open source. There is also a <a href="/product/autokerner?lang=en">script for FontLab 8</a> with the same calculation — it works with variable fonts too. Found a bug? <a href="mailto:pavljenko@ya.ru">pavljenko@ya.ru</a>'],
     unit_pct: ['%', '%']
   };
   var STORE = 'autokerner-web:options';
@@ -74,7 +68,7 @@
     } catch (e) { return null; }
   }
 
-  // ── разметка ──
+  // ── markup ──
 
   function check(field, text, tip) {
     return '<label class="ak-check" title="' + esc(tip || '') + '"><input type="checkbox" data-o="' + field + '"><span>' + esc(text) + '</span></label>';
@@ -182,7 +176,7 @@
     '</div>' +
     '<p class="ak-foot">' + t('foot') + '</p>';
 
-  // ── поток расчёта ──
+  // ── calculation thread ──
 
   var worker = null, ready = null, seq = 0, waiting = {};
   var font = null;          // {name, bytes, info, face}
@@ -229,7 +223,7 @@
     Object.keys(waiting).forEach(function (id) { waiting[id].reject(new Error('stopped')); delete waiting[id]; });
   }
 
-  // ── шрифт ──
+  // ── font ──
 
   function readFile(file) {
     if (!file) return;
@@ -283,7 +277,7 @@
     drawPreview();
   }
 
-  // ── настройки ──
+  // ── settings ──
 
   function controls() { return root.querySelectorAll('[data-o]'); }
   function readOptions() {
@@ -331,7 +325,7 @@
     if (result) status(t('stale'));
   }
 
-  // ── расчёт ──
+  // ── calculation ──
 
   function status(text, bad) {
     var s = q('status');
@@ -342,8 +336,8 @@
 
   function onProgress(text) {
     var shown = text;
-    if (text === 'запись') shown = t('writing');
-    else if (text === 'сверка') shown = t('checking');
+    if (text === 'writing') shown = t('writing');
+    else if (text === 'checking') shown = t('checking');
     else if (EN) {
       DATA.tr.some(function (p) {
         var re = new RegExp(p[0]);
@@ -352,12 +346,12 @@
       });
     }
     status(shown);
-    var m = /знак (\d+) из (\d+)/.exec(text);
-    if (/^апроши/.test(text)) bar(0.04);
-    else if (m && /^кернинг: мастер/.test(text)) bar(0.05 + 0.75 * m[1] / m[2]);
+    var m = /glyph (\d+) of (\d+)/.exec(text);
+    if (/^spacing/.test(text)) bar(0.04);
+    else if (m && /^kerning: master/.test(text)) bar(0.05 + 0.75 * m[1] / m[2]);
     else if (m) bar(0.8 + 0.12 * m[1] / m[2]);
-    else if (text === 'запись') bar(0.94);
-    else if (text === 'сверка') bar(0.97);
+    else if (text === 'writing') bar(0.94);
+    else if (text === 'checking') bar(0.97);
   }
 
   function calculate() {
@@ -384,7 +378,7 @@
         drawSummary();
         drawPreview();
         if (currentTab === 'edits') loadEdits();
-        // на узком экране итог — под настройками: показать его
+        // on a narrow screen the result is below the settings: bring it into view
         if (window.innerWidth <= 900) root.querySelector('.ak-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }).catch(function (err) {
@@ -400,11 +394,11 @@
     q('calc').textContent = t('calc');
     bar(0);
     status(t('stopped'));
-    // поток начинается заново и снова читает шрифт — тот же файл
+    // the thread starts over and reads the font again — the same file
     if (font) startWorker().then(function () { return openBytes(font.name, font.bytes); }).then(function () { status(t('stopped')); });
   }
 
-  // ── итог ──
+  // ── result ──
 
   function card(title, big, caption) {
     return '<div class="ak-card"><small>' + esc(title) + '</small><strong class="ak-num">' + big + '</strong><span>' + caption + '</span></div>';
@@ -416,12 +410,12 @@
     else if (s.spacing.changed) h += card(t('spacing'), num(s.spacing.changed), esc(fmt(t('spacing_cap'), num(s.spacing.of))));
     else h += card(t('spacing'), '0', esc(t('spacing_none')));
     if (!s.space_on) h += card(t('space'), '—', esc(t('not_calc')));
-    else if (s.space) h += card(t('space'), num(s.space[0]) + ' → ' + num(s.space[1]), esc(EN ? 'units' : 'единиц'));
+    else if (s.space) h += card(t('space'), num(s.space[0]) + ' → ' + num(s.space[1]), esc(EN ? 'units' : 'units'));
     else h += card(t('space'), '—', esc(t('space_none')));
     var k = s.kerning;
     if (!k) h += card(t('kerning'), '—', esc(t('not_calc')));
     else {
-      var size = fmt(EN ? '≈ %s KB in the file' : '≈ %s КБ в файле', num(Math.max(1, Math.round(k.size / 1000))));
+      var size = fmt(EN ? '≈ %s KB in the file' : '≈ %s KB in the file', num(Math.max(1, Math.round(k.size / 1000))));
       if (k.mode === 'replace') {
         h += card(t('kerning'), num(k.before) + ' → ' + num(k.written) + ' <span style="font-size:15px">' + esc(t('kern_pairs')) + '</span>',
           esc(t('kern_whole')) + '<br>' + esc(fmt(t('kern_whole_n'), k.left, k.right, num(k.cells), num(k.pairs))) + '<br>' + esc(size));
@@ -433,7 +427,7 @@
     h += '</div>';
     if (s.check === 0) h += '<div class="ak-ok">✓ ' + esc(t('check_ok')) + ' ' + esc(t('kept')) + '</div>';
     else h += '<div class="ak-warn">' + esc(fmt(t('check_bad'), num(s.check))) + '</div>';
-    if (k && k.truncated) h += '<div class="ak-warn">' + esc(fmt(t('truncated'), EN ? 'some' : 'часть')) + '</div>';
+    if (k && k.truncated) h += '<div class="ak-warn">' + esc(fmt(t('truncated'), EN ? 'some' : 'some')) + '</div>';
     if (s.collisions.length) {
       var list = s.collisions.slice(0, 4).map(function (c) { return c.slice(0, 3).join(''); }).join(', ');
       h += '<div class="ak-warn">' + esc(fmt(t('collisions'), list, s.collisions.length)) + '</div>';
@@ -448,7 +442,7 @@
     root.querySelector('[data-pane="summary"]').innerHTML = h;
   }
 
-  // ── строка ──
+  // ── preview line ──
 
   function drawPreview() {
     if (!font) return;
@@ -466,7 +460,7 @@
     q('lines').innerHTML = h;
   }
 
-  // ── правки ──
+  // ── edits ──
 
   var editsTimer = null;
   function loadEdits() {
@@ -492,7 +486,7 @@
     }).catch(function (err) { status(t('error') + ': ' + err.message, true); });
   }
 
-  // ── файлы ──
+  // ── files ──
 
   function save(name, data, type) {
     var url = URL.createObjectURL(new Blob([data], { type: type }));
@@ -510,7 +504,7 @@
     });
   }
 
-  // ── события ──
+  // ── events ──
 
   var currentTab = 'summary';
   root.addEventListener('click', function (e) {
@@ -566,13 +560,13 @@
     var f = e.dataTransfer && e.dataTransfer.files[0];
     if (f) readFile(f);
   });
-  // движок грузится, когда посетитель потянулся к инструменту, — не вместе со страницей
+  // the engine loads when the visitor reaches for the tool — not together with the page
   ['pointerenter', 'focusin', 'touchstart'].forEach(function (ev) {
     root.addEventListener(ev, function () { startWorker(); }, { once: true, passive: true });
   });
 
   q('ptext').value = DATA.sample;
   fill(Object.assign({}, DATA.defaults, store(true) || {}));
-  // для проверки на стенде: загрузить шрифт по адресу
+  // for testing on the test page: load a font from a URL
   window.AutokernerApp = { open: function (name, buf) { return startWorker().then(function () { return openBytes(name, buf); }); } };
 })();

@@ -1,292 +1,290 @@
 **[FontLab 8](fontlab8.ru.md) · [FontLab 9](fontlab9.ru.md)**
 
-# Автокернер 1.0.1 · FontLab 8
+# Autokerner 1.0.1 · FontLab 8
 
-[Скачать ZIP](https://github.com/pavljenko/Autokerner/releases/download/v1.0.1/autokerner-v1.0.1.zip) · [Изменения](../CHANGELOG.md) · [English](fontlab8.md)
+[Download ZIP](https://github.com/pavljenko/Autokerner/releases/download/v1.0.1/autokerner-v1.0.1.zip) · [Changes](../CHANGELOG.md) · [Main manual](fontlab8.md)
 
-Исправлен пропуск независимо изменённых апрошей составных букв, например i/j. Компоненты сохраняются; интерфейс, области расчёта и защиты сохранены. Настройки кернинга прежние. [Проверки и ограничения](validation/README.md). [Гибрид для FontLab 9](fontlab9.ru.md) добавляет выбор движков, сравнение предложений и сохраняющий экспорт текстовой kern.
+Fixed skipping independently changed sidebearings of composite letters, e.g. i/j. Components are preserved; interface, calculation and protection areas unchanged. Kerning settings unchanged. [Validation and limits](validation/README.md). [Hybrid for FontLab 9](fontlab9.ru.md) adds engine choice, proposal comparison and export preserving text kern.
 
-Апроши и кернинг для FontLab 8 — на всех мастерах за один запуск.
+Spacing and kerning for FontLab 8 — all masters in one run.
 
-[English](fontlab8.md)
+[Main manual](fontlab8.md)
 
-![Автокернер](images/00-cover.png)
+![Autokerner](images/00-cover.png)
 
-Автокернер — бесплатный сценарий с открытым кодом для FontLab 8. Он
-настраивает поля знаков, межсловный пробел и кернинг (классы и пары-исключения)
-всего шрифта сразу на всех мастерах, с общими для всех мастеров классами, как
-нужно вариативному шрифту. Пока вы не увидели итог и не нажали **«Применить»**,
-шрифт не меняется; последнюю запись можно откатить.
+Autokerner is a free open-source script for FontLab 8. It
+adjusts glyph sidebearings, word space and kerning (classes and exception pairs)
+for the entire font at once on all masters, with classes shared across all masters, as
+required for a variable font. Until you see the result and press **Apply**,
+the font is not changed; the last edit can be reverted.
 
-## Что он делает
+## What it does
 
-![Апроши, пробел и кернинг — по контуру](images/01-what-it-does.png)
+![Spacing, space and kerning — by outline](images/01-what-it-does.png)
 
-- **Апроши.** У каждого знака меряется площадь белого у левого и правого края
-  в полосе высот его группы (строчные, прописные, капитель) и сравнивается с
-  медианой этого же шрифта. Белое у самого края весит полностью, глубже —
-  всё меньше, белое, укрытое перекладиной или выступом, почти не весит, а
-  белое между концом короткой засечки и штамбом весит три четверти —
-  примерно как его видит глаз. Курсив меряется вдоль угла наклона. Если
-  строчные начинаются входом — крючком или дугой сверху слева, а внизу
-  засечки нет, как в курсиве и рукописном шрифте, — белое за входом и за
-  выходом внизу справа тоже весит три четверти и меряется от тела буквы, а
-  не от кончика входа. Шрифт сохраняет свою плотность: правятся только
-  знаки, выбившиеся из своей семьи. Разрядка делает весь шрифт плотнее или
-  свободнее: все знаки группы сдвигаются одинаково, знаки препинания и пробел
-  следуют за ними. Пропорциональные цифры ставятся по норме строчных или
-  прописных — смотря чей у них рост; табличные не трогаются. Буквы с диакритикой следуют за
-  основой, составные знаки — за базой, знаки препинания ставятся против
-  штамба прямой буквы. Пробел, намного шире правила, сужается до края допуска
-  или, если выбрать, до самой нормы.
-- **Шрифт без расстановки.** Если поля нулевые или у всех букв одинаковые
-  (как их оставляет редактор или генератор), сохранять нечего — шрифт
-  расставляется с нуля. Если вы расставили на глаз несколько букв-образцов
-  (например, n и o или H и O), остальные встают по ним. Иначе плотность
-  угадывается по форме букв: по просвету H, по четырём опорным буквам и по
-  всем буквам с насыщенностью и шириной набора. Её можно задать и числом
-  (Тонкая настройка → «С нуля: поле H»). У нескольких мастеров образцы задают
-  мастер, где они расставлены (число — средний по жирности), а остальные идут
-  за ним с той же поправкой: светлые начертания остаются свободнее, жирные —
-  плотнее. Знаки препинания и символы
-  (+ = < > © ° ½ и другие) ставятся по нормам, снятым с хорошо расставленных
-  шрифтов; псевдографика, дробная черта и отдельные акценты не трогаются.
-- **Кернинг.** У каждой пары меряется «карман» — насколько ближайший просвет
-  между рисунками (с тенью выступов) шире просвета между их габаритами. Доля
-  кармана закрывается; доля своя у букв и у низких, верхних и средних знаков.
-  Карманы не глубже обычного для шрифта (медиана пар-образцов вроде HO, no) не
-  кернятся. В паре двух строчных часть любой из букв выше соседки — хвостик f
-  над o — кармана не образует. В теле строки — от базовой линии до
-  роста строчных или высоты прописных — рисунки не сходятся ближе 2,5 % кегля;
-  выносные и росчерки могут заходить друг на друга, как у самих дизайнеров. Цифры через `, . :` не
-  наезжают друг на друга (7,4 · 3.5 · 12:30), пропорциональные цифры кернятся
-  между собой, а знаки на разной высоте — кавычка и запятая — не заходят друг
-  под друга. Крючок выносной, ушедший далеко под соседа, как у j, кармана не
-  образует: nj и Pj остаются такими, какими их уже делает поле j. Знак не зажимается чернилами соседа сверху и снизу в теле строки,
-  как дефис, задвинутый в развилку k или x: такая пара кернится только до
-  этой границы. Комбинируемые знаки,
-  отдельные акценты и подчёркивание не кернятся: рядом с буквами в тексте
-  они не стоят. Ни одна пара не раздвигается больше чем на 15 % кегля. Пары
-  сжимаются в классы с числами по мастерам; выбившиеся из класса пары
-  пишутся поимённо.
-- **Было / станет.** Сначала расчёт: итог числами, живая строка «сейчас /
-  станет», все правки таблицами, где лишнее снимается галочкой. После
-  **«Применить»** итог читается из шрифта обратно и сверяется с расчётом.
-  **«Вернуть как было»** откатывает запись.
+- **Spacing.** For each glyph the white area at the left and right edge
+  is measured in the height band of its group (lowercase, capitals, small caps) and compared to
+  the median of the same font. White at the very edge weighs fully, deeper —
+  less and less, white sheltered by a crossbar or overhang weighs almost nothing, and
+  white between the end of a short serif and the stem weighs three quarters —
+  roughly as the eye sees it. Italic is measured along the slant angle. If
+  lowercase starts with an entry — a hook or arc at top left, and there's no
+  serif at bottom, as in italic and script, — white beyond the entry and beyond
+  the exit at bottom right also weighs three quarters and is measured from the letter body, not
+  from the entry tip. The font keeps its density: only
+  glyphs that deviate from their family are adjusted. Looseness makes the entire font denser or
+  looser: all glyphs in the group shift equally, punctuation and space
+  follow them. Proportional figures are set by the lowercase or
+  capital norm — depending on their height; tabular are not touched. Accented letters follow the
+  base, composite glyphs follow the base component, punctuation is set against
+  the stem of an upright letter. Space, much wider than the rule, is narrowed to the tolerance edge
+  or, if chosen, to the norm itself.
+- **Font without spacing.** If sidebearings are zero or identical
+  for all letters (as left by an editor or generator), there's nothing to
+  preserve — the font is spaced from scratch. If you spaced by eye a few sample letters
+  (e.g. n and o or H and O), the rest align to them. Otherwise density
+  is guessed from letter shapes: by H counter, by four reference letters and by
+  all letters with weight and set width. It can also be set by number
+  (Fine-tuning → "From scratch: H sidebearing"). With multiple masters the samples define
+  the master where they are spaced (number — average weight), and the rest follow
+  it with the same correction: light styles remain looser, bold —
+  denser. Punctuation and symbols
+  (+ = < > © ° ½ and others) are set by norms taken from well-spaced
+  fonts; box drawing, fraction slash and separate accents are not touched.
+- **Kerning.** For each pair the "pocket" is measured — how much the nearest gap
+  between outlines (with shadow of overhangs) is wider than the gap between their bounding boxes. A share
+  of the pocket is closed; the share is specific to letters and to low, high and middle marks.
+  Pockets no deeper than usual for the font (median of sample pairs like HO, no) are not
+  kerned. In a pair of two lowercase any part of either letter higher than its neighbor — f tail
+  above o — does not form a pocket. In the line body — from baseline to
+  x-height or cap height — outlines do not come closer than 2.5% em;
+  ascenders/descenders and swashes may overlap, as designers themselves do. Figures through `, . :` do not
+  collide (7,4 · 3.5 · 12:30), proportional figures are kerned
+  among themselves, and marks at different heights — quote and comma — do not tuck under
+  each other. An ascender/descender hook that went far under its neighbor, as with j, does not form
+  a pocket: nj and Pj remain as the j sidebearing already makes them. A glyph is not squeezed by neighbor ink from above and below in the line body,
+  like a hyphen pushed into a k or x fork: such a pair is kerned only to
+  this boundary. Combining marks,
+  separate accents and underscores are not kerned: they do not stand
+  next to letters in text. No pair is expanded by more than 15% em. Pairs
+  are compressed into classes with values by master; pairs that deviate from the class are
+  written by name.
+- **Was / will be.** First calculation: result in numbers, live line "now /
+  will be", all edits in tables, where excess is unchecked. After
+  **Apply** the result is read back from the font and checked against the calculation.
+  **Revert** undoes the edit.
 
-Правила апрошей и кернинга перенесены на Python из другой программы автора;
-без поправок окна числа совпадают с ней до единицы на тестовых шрифтах,
-включая вариативный на девяти мастерах.
+The spacing and kerning rules are ported to Python from another program by the author;
+without adjustments the window numbers match it to the unit on test fonts,
+including a variable font with nine masters.
 
-## Результаты
+## Results
 
-До и после на настоящих шрифтах: текстовый, брусковый акцидентный, текстовая
-антиква и акцидентный ар-деко. Красным — то, что было не так до запуска.
-Слайды сделаны версией 0.3, в собственной плотности шрифта (как по умолчанию).
+Before and after on real fonts: text, slab display, text
+serif and display art deco. Red marks what was wrong before running.
+Slides made with version 0.3, at the font's own density (as by default).
 
-![Текстовый шрифт до и после](images/08-drafting-forum.png)
+![Text font before and after](images/08-drafting-forum.png)
 
-![Брусковый акцидентный до и после](images/09-drafting-kelly-slab.png)
+![Slab display before and after](images/09-drafting-kelly-slab.png)
 
-![Текстовая антиква до и после](images/10-drafting-ledger.png)
+![Text serif before and after](images/10-drafting-ledger.png)
 
-![Акцидентный ар-деко до и после](images/11-drafting-poiret-one.png)
+![Display art deco before and after](images/11-drafting-poiret-one.png)
 
-Каждая пара строки против допуска и все частые пары шрифта разом:
+Each pair against tolerance and all frequent pairs of the font at once:
 
-![Каждая пара против допуска](images/12-tolerance-forum.png)
+![Each pair against tolerance](images/12-tolerance-forum.png)
 
-![Все частые пары разом](images/13-swarm-forum.png)
+![All frequent pairs at once](images/13-swarm-forum.png)
 
-Шрифты автора: панграмма до и после, плакат и акцидентный шрифт —
-кернинг вручную рядом с кернингом сценария с нуля:
+Author's fonts: pangram before and after, poster and display font —
+kerning by hand next to kerning by script from scratch:
 
-![Панграмма до и после](images/14-tsvik.png)
+![Pangram before and after](images/14-tsvik.png)
 
-![Плакат до и после](images/15-razluka-poster.png)
+![Poster before and after](images/15-razluka-poster.png)
 
-![Кернинг вручную и сценарием](images/16-razluka-hand-and-script.png)
+![Kerning by hand and by script](images/16-razluka-hand-and-script.png)
 
-![Без кернинга, вручную, сценарием](images/17-razluka-motion.gif)
+![No kerning, by hand, by script](images/17-razluka-motion.gif)
 
-Подписи на слайдах — по-английски.
+Captions on slides are in English.
 
-## Веб-версия
+## Web version
 
-Тот же расчёт работает в браузере, на сайте автора:
+The same calculation runs in the browser, on the author's site:
 [pavljenko.ru/blogs/tools/autokerner](https://pavljenko.ru/blogs/tools/autokerner).
-Перетащите статичный файл TTF, OTF, WOFF или WOFF2, выберите настройки и
-скачайте шрифт с новыми апрошами и кернингом. Всё считается на вашем
-компьютере (Python в WebAssembly через Pyodide), шрифт никуда не
-загружается. Веб-версия пишет в файл поля знаков, пробел и новый лукап
-`kern`, двигает якоря меток вместе со знаками, читает новый файл обратно и
-сверяет с расчётом; остальные таблицы остаются как были. Вариативным
-шрифтам и шрифтам с несколькими мастерами нужен сценарий для FontLab.
+Drag a static TTF, OTF, WOFF or WOFF2 file, choose settings and
+download the font with new spacing and kerning. Everything is calculated on your
+computer (Python in WebAssembly via Pyodide), the font is not
+uploaded anywhere. The web version writes glyph sidebearings, space and a new
+`kern` lookup to the file, moves accent anchors with the glyphs, reads the new file back and
+checks against the calculation; other tables remain as they were. Variable
+fonts and fonts with multiple masters need the script for FontLab.
 
-![Веб-версия](images/18-web-version.png)
+![Web version](images/18-web-version.png)
 
-## Что нужно
+## Requirements
 
-FontLab 8. Сценарий сделан и проверен в FontLab 8.4.3 на macOS; на Windows он
-должен работать, но пока не проверялся. Добавочные пакеты Python не нужны.
+FontLab 8. The script was made and tested in FontLab 8.4.3 on macOS; on Windows it
+should work, but has not been tested yet. Additional Python packages are not needed.
 
-## Установка
+## Installation
 
-1. Скачайте [`dist/Autokerner.py`](../dist/Autokerner.py) (кнопка **Download raw file**)
-   или архив из [последнего выпуска](https://github.com/pavljenko/Autokerner/releases/tag/v1.0.1) либо с
+1. Download [`dist/Autokerner.py`](../dist/Autokerner.py) (button **Download raw file**)
+   or the archive from the [latest release](https://github.com/pavljenko/Autokerner/releases/tag/v1.0.1) or from
    [pavljenko.ru](https://pavljenko.ru/product/autokerner).
-2. Положите файл в папку сценариев FontLab 8:
+2. Place the file in the FontLab 8 scripts folder:
    - macOS: `~/Library/Application Support/FontLab/FontLab 8/Scripts`
    - Windows: `%APPDATA%\FontLab\FontLab 8\Scripts`
-3. **Scripts → Refresh Scripts** — в меню Scripts появится **Autokerner**.
+3. **Scripts → Refresh Scripts** — **Autokerner** will appear in the Scripts menu.
 
-![Установка и работа в пять шагов](images/03-how-to-use.png)
+![Installation and use in five steps](images/03-how-to-use.png)
 
-## Работа
+## Usage
 
-![Окно Автокернера](images/02-window.png)
+![Autokerner window](images/02-window.png)
 
-1. Откройте шрифт и выберите **Scripts → Autokerner**. Окно говорит
-   по-русски или по-немецки, если язык системы русский или немецкий, и
-   по-английски — при любом другом.
-   Оно плавает рядом со шрифтом, как панели FontLab: можно выделять знаки в
-   окне шрифта и считать заново. Два формата — широкое окно и узкая панель во
-   всю высоту: переключаются кнопкой в правом верхнем углу, или перетащите
-   окно за шапку к краю окна шрифта, колонки панелей FontLab или экрана — оно
-   прилипнет панелью. Формат и место запоминаются.
-2. Слева, сверху вниз:
-   - **Что сделать** — апроши, пробел, кернинг. Кернинг можно **заменить
-     целиком** или **дописать к своему** (ваши пары и классы остаются,
-     дописываются недостающие пары — парами знаков).
-   - **Какие знаки** — все или только выделенные в окне шрифта. Знаки с
-     формулами метрик FontLab (`=H`) могут сохранить свои поля. Знаки с цветной
-     меткой (Glyph → Flag) можно не трогать совсем: их поля и кернинг
-     остаются как были, а с ними и кернинг букв с диакритикой на их основе.
-     Неразрывный пробел может следовать за пробелом.
-   - **Мастера** (у многомастерного шрифта) — какие считать и записывать.
-   - **Правило** — набор («Текст», «Заголовки», «Лёгкий кернинг») и свёрнутые
-     настройки за ним: разрядка, чувствительность, пробел и насколько сужать
-     слишком широкий пробел (до края допуска или до самой нормы — так плотнее,
-     хорошо для узких и акцидентных шрифтов); сила кернинга,
-     порог, зазор, цифры с `, . :`, точность классов, предел пар знаков,
-     округление, самая сильная и самая раздвинутая пара.
-3. **«Посчитать»**. Справа: **«Итог»** (что изменится — числами — и что
-   проверить), **«Строка»** (ваш текст сейчас и после; знаки с новыми полями —
-   синим; `/имя` вставляет знак по имени) и **«Правки»** (все правленые знаки и
-   крупнейшие изменения кернинга; поиск по символу или имени показывает все
-   пары знака).
-4. **«Применить»**. Строка внизу скажет, что записано, и итог сверки.
-   **«Вернуть как было»** откатывает последнюю запись, пока окно открыто.
-   Сохранить шрифт перед применением — всё равно самый надёжный откат.
-5. **«Сохранить отчёт…»** — итог (HTML), правки полей (CSV) и кернинг каждого
-   мастера в синтаксисе фич (`.fea`).
+1. Open a font and choose **Scripts → Autokerner**. The window speaks
+   Russian or German if the system language is Russian or German, and
+   English for any other.
+   It floats next to the font like FontLab panels: you can select glyphs in
+   the font window and recalculate. Two formats — wide window and narrow panel at
+   full height: toggle with the button in the top right corner, or drag the
+   window by its header to the edge of the font window, FontLab panel columns, or screen — it will
+   snap as a panel. Format and position are remembered.
+2. On the left, top to bottom:
+   - **What to do** — spacing, space, kerning. Kerning can be **replaced
+     entirely** or **added to yours** (your pairs and classes remain,
+     missing pairs are added — as glyph pairs).
+   - **Which glyphs** — all or only selected in the font window. Glyphs with
+     FontLab metrics formulas (`=H`) can keep their sidebearings. Glyphs with a color
+     flag (Glyph → Flag) can be left untouched: their sidebearings and kerning
+     remain as they were, along with the kerning of accented glyphs based on them.
+     No-break space can follow space.
+   - **Masters** (for multi-master fonts) — which to calculate and write.
+   - **Rule** — preset ("Text", "Display", "Light kerning") and collapsed
+     settings behind it: looseness, sensitivity, space and how much to tighten
+     overly wide space (to the tolerance edge or to the norm itself — tighter,
+     good for condensed and display fonts); kerning strength,
+     threshold, clearance, figures with `, . :`, class precision, glyph pair limit,
+     rounding, strongest and most spaced pair.
+3. **"Calculate"**. On the right: **"Result"** (what will change — in numbers — and what to
+   check), **"String"** (your text now and after; glyphs with new sidebearings in
+   blue; `/name` inserts a glyph by name) and **"Edits"** (all edited glyphs and
+   largest kerning changes; search by character or name shows all
+   pairs of a glyph).
+4. **"Apply"**. The line at the bottom will say what was written and the check result.
+   **"Revert"** undoes the last write while the window is open.
+   Saving the font before applying is still the most reliable revert.
+5. **"Save report…"** — result (HTML), sidebearing edits (CSV) and kerning of each
+   master in feature syntax (`.fea`).
 
-Настройки помнятся между запусками. **«Стоп»** прерывает долгий расчёт, шрифт
-при этом не меняется.
+Settings are remembered between runs. **"Stop"** interrupts a long calculation; the font
+is not changed.
 
-![Что выбрать: пресеты, знаки, пробел, тонкая настройка](images/04-what-to-choose.png)
+![What to choose: presets, glyphs, space, fine-tuning](images/04-what-to-choose.png)
 
-![Просмотр: ваш текст сейчас и после](images/05-preview.png)
+![Preview: your text now and after](images/05-preview.png)
 
-![Правки: каждое изменение, и от любого можно отказаться](images/06-edits.png)
+![Edits: every change, and any can be reverted](images/06-edits.png)
 
-![Окно или панель, «Применить» и «Вернуть как было»](images/07-panel-apply-revert.png)
+![Window or panel, "Apply" and "Revert"](images/07-panel-apply-revert.png)
 
-## Когда он полезен, а когда нет
+## When it's useful and when it's not
 
-Автокернер полезнее всего там, где апроши или кернинг неровные: ранние версии
-шрифтов, шрифты с неполным или отсутствующим кернингом, письменность,
-добавленная к готовой латинице (частый случай — кириллица без кернинга), или
-быстрый первый проход перед ручной работой.
+Autokerner is most useful where spacing or kerning is uneven: early versions of
+fonts, fonts with incomplete or missing kerning, a script added to finished
+Latin (a common case—Cyrillic without kerning), or a quick first pass before
+manual work.
 
-- У шрифтов, где апроши уже тщательно выставлены, правило всё же двигает
-  часть букв: у десяти хорошо расставленных шрифтов — примерно треть букв
-  латиницы и кириллицы, в среднем на 2,5 % кегля (обе стороны вместе). Для
-  таких шрифтов считайте только выделенные знаки или дописывайте кернинг к
-  своему.
-- По умолчанию шрифт сохраняет свою плотность. Разрядка с минусом и набор
-  «Заголовки» делают его плотнее.
-- Шрифт без расстановки расставляется с нуля. Плотность по форме у текстовых
-  шрифтов близка к дизайнерской, но заголовочный шрифт может быть задуман
-  плотнее или свободнее, чем подсказывает форма: расставьте на глаз n и o —
-  остальные встанут по ним.
-- Соединяемые рукописные шрифты не подходят: изменение полей рвёт
-  соединения.
-- Меняются только горизонтальные метрики. Рисунки не перерисовываются: знак
-  сдвигается целиком, когда меняется левое поле, вместе с якорями и
-  компонентами.
+- For fonts where spacing is already carefully set, the rule still moves some
+  glyphs: for ten well-spaced fonts—about a third of Latin and Cyrillic glyphs,
+  on average by 2.5% of the em (both sides together). For such fonts, calculate
+  only selected glyphs or add kerning to your own.
+- By default the font keeps its density. Negative looseness and the "Display"
+  preset make it tighter.
+- A font without spacing is spaced from scratch. Shape-based density for text
+  fonts is close to the designer's, but a display font may be intended tighter
+  or looser than the shape suggests: space n and o by eye—the rest will follow
+  them.
+- Connecting script fonts are not suitable: changing sidebearings breaks
+  connections.
+- Only horizontal metrics are changed. Outlines are not redrawn: a glyph shifts
+  as a whole when the left sidebearing changes, together with anchors and
+  components.
 
-## Ограничения
+## Limitations
 
-- Панели FontLab **Kerning**, **Classes** и **Features** после записи
-  сценарием сами не обновляются — закройте и откройте их (**Window → Panels**).
-- Шрифт, открытый из OTF или TTF, хранит прежний кернинг текстом в фиче
-  `kern`, и FontLab выгружает этот текст вместо кернинга. Автокернер снимает
-  фичу `kern`, когда пишет кернинг, и FontLab собирает её из кернинга при
-  выгрузке. Ручной код в этой фиче снимается тоже; «Вернуть как было»
-  возвращает его.
-- Классы кернинга в FontLab 8 у каждого мастера свои. Автокернер пишет одни и
-  те же классы во все выбранные мастера; если у вариативного шрифта посчитать
-  только часть мастеров, их классы разойдутся с остальными. Считайте все
-  мастера вариативного шрифта сразу.
-- «Дописать к своему» пишет пары знаков, не классы: у шрифта со своим
-  кернингом это могут быть тысячи пар (на одном тестовом шрифте — 7 923 к
-  прежним 1 539).
-- Пары меряются по одной, поэтому пара может столкнуться с третьим знаком.
-  Цифры с `, . :` защищены по умолчанию; прочие сочетания стоит проверить во
-  вкладке «Строка».
-- Очень острым акцидентным формам достаётся меньше кернинга, чем дал бы им
-  дизайнер на глаз: карман меряется между крайними точками.
-- Встроить панель сценария в колонки панелей самого FontLab нельзя: API для
-  этого нет, а вставленная туда панель роняет FontLab при перетаскивании
-  (FontLab 8.4.3). Поэтому панель прилипает рядом с окнами FontLab.
-- Вариативный OTF, открытый с **Keep fractional**, даёт мастера с дробными
-  координатами, и кернинг по ним выходит заметно другим (на тестовом шрифте —
-  11 792 пары-исключения вместо 3 948). Открывайте такие шрифты с **Round**.
-- Скорость: чистый Python, numpy в FontLab нет. Шрифт в 500 знаков — несколько
-  секунд на мастер, в 2000 знаков — около минуты на мастер.
+- FontLab's **Kerning**, **Classes** and **Features** panels do not update
+  themselves after a script writes—close and reopen them (**Window → Panels**).
+- A font opened from OTF or TTF stores old kerning as text in the `kern`
+  feature, and FontLab exports that text instead of kerning. Autokerner removes
+  the `kern` feature when it writes kerning, and FontLab builds it from kerning
+  on export. Manual code in this feature is removed too; "Revert" restores it.
+- Kerning classes in FontLab 8 are separate for each master. Autokerner writes
+  the same classes to all selected masters; if only some masters of a variable
+  font are calculated, their classes will diverge from the rest. Calculate all
+  masters of a variable font at once.
+- "Add to yours" writes glyph pairs, not classes: for a font with its own
+  kerning this can be thousands of pairs (on one test font—7,923 added to the
+  previous 1,539).
+- Pairs are measured one by one, so a pair can collide with a third glyph.
+  Digits with `, . :` are protected by default; other combinations should be
+  checked in the "String" tab.
+- Very sharp display shapes get less kerning than a designer would give them by
+  eye: the pocket is measured between extreme points.
+- The script panel cannot be docked into FontLab's own panel columns: there is
+  no API for this, and a panel inserted there crashes FontLab when dragged
+  (FontLab 8.4.3). So the panel snaps next to FontLab windows.
+- A variable OTF opened with **Keep fractional** gives masters with fractional
+  coordinates, and kerning from them comes out noticeably different (on a test
+  font—11,792 exception pairs instead of 3,948). Open such fonts with **Round**.
+- Speed: pure Python, no numpy in FontLab. A 500-glyph font—a few seconds per
+  master, a 2000-glyph font—about a minute per master.
 
-### Зачем предел пар знаков
+### Why the glyph pair limit
 
-Считаются всегда все пары (n × n на каждом мастере). Предел решает только,
-сколько пар-исключений, не влезающих в свой класс, записать. У шрифтов до
-нескольких сотен знаков он ничего не меняет: на тестовых шрифтах в 182 и 312
-знаков итог с пределом и без одинаков. У больших — меняет: шрифт на 1820
-знаков с пределом 12 000 получает 16 138 пар (GPOS ≈ 68 КБ), без предела —
-178 525 (≈ 602 КБ); на 2762 знака — 59 538 (≈ 147 КБ) против 499 702
-(≈ 1,5 МБ). Разница — в основном редкие пары знаков с диакритикой и знаков без
-кода. Если размер файла не важен, выберите «без предела».
+All pairs are always calculated (n × n on each master). The limit only decides
+how many exception pairs that don't fit into their class to write. For fonts up to
+a few hundred glyphs it changes nothing: on test fonts of 182 and 312
+glyphs the result with and without a limit is the same. For large fonts it does: a font of 1820
+glyphs with a limit of 12,000 gets 16,138 pairs (GPOS ≈ 68 KB), without a limit —
+178,525 (≈ 602 KB); for 2762 glyphs — 59,538 (≈ 147 KB) versus 499,702
+(≈ 1.5 MB). The difference is mostly rare pairs of accented glyphs and glyphs without
+a codepoint. If file size doesn't matter, choose "no limit".
 
-## Поддержка и ошибки
+## Support and bugs
 
-- Об ошибках пишите в [Issues](https://github.com/pavljenko/Autokerner/issues) или на почту pavljenko@ya.ru
-  (кнопка **«Сообщить об ошибке»** в окне копирует адрес). Укажите шрифт, что
-  нажимали и что увидели; снимок окна очень помогает.
-- Автокернер бесплатный и таким останется. Поддержка автора — по желанию
-  (**«Поддержать автора ♥»** в окне или на [pavljenko.ru](https://pavljenko.ru));
-  ничего за неё не открывается.
-- Обновления выходят по возможности и не гарантируются.
+- Report bugs in [Issues](https://github.com/pavljenko/Autokerner/issues) or by email to pavljenko@ya.ru
+  (the **"Report a bug"** button in the window copies the address). Specify the font, what you
+  clicked and what you saw; a screenshot of the window helps a lot.
+- Autokerner is free and will remain so. Supporting the author is optional
+  (**"Support the author ♥"** in the window or at [pavljenko.ru](https://pavljenko.ru));
+  nothing is unlocked for it.
+- Updates are released when possible and are not guaranteed.
 
-## Разработка
+## Development
 
-- `autokerner/` — расчёт на чистом Python (`auto.run` над `model.Master`;
-  `options.Options` — настройки и поправки окна, `Options.classic()` — исходное
-  правило), мост к FontLab (`fontlab_bridge.py`) и окно (`fontlab_ui.py`).
-- `python3 tools/build_fontlab_script.py` собирает `dist/Autokerner.py` — один
-  файл со всеми модулями внутри. Он хранится в репозитории, его скачивают:
-  после правок пакета его нужно пересобрать.
-- `python3 tools/build_web.py` собирает веб-версию:
-  `dist/web/autokerner-article.html` вставляется в статью на сайте как есть,
-  `dist/web/preview.html` — то же на отдельной странице
-  (`preview.html?font=адрес` сразу открывает шрифт). Исходники: `web/`
-  (страница и поток расчёта), `autokerner/web.py` (что зовёт страница),
-  `autokerner/fontfile.py` (чтение и запись файлов шрифтов).
-- `python3 -m unittest discover tests` — тесты (вне FontLab нужен fontTools).
-  `tools/verify_export.py` сверяет шрифт, выгруженный из FontLab после
-  «Применить», с расчётом.
+- `autokerner/` — calculation in pure Python (`auto.run` over `model.Master`;
+  `options.Options` — settings and window edits, `Options.classic()` — the original
+  rule), bridge to FontLab (`fontlab_bridge.py`) and window (`fontlab_ui.py`).
+- `python3 tools/build_fontlab_script.py` builds `dist/Autokerner.py` — a single
+  file with all modules inside. It is stored in the repository and downloaded:
+  after editing the package it needs to be rebuilt.
+- `python3 tools/build_web.py` builds the web version:
+  `dist/web/autokerner-article.html` is inserted into the article on the site as is,
+  `dist/web/preview.html` — the same on a separate page
+  (`preview.html?font=url` opens a font immediately). Sources: `web/`
+  (page and calculation worker), `autokerner/web.py` (what the page calls),
+  `autokerner/fontfile.py` (reading and writing font files).
+- `python3 -m unittest discover tests` — tests (fontTools needed outside FontLab).
+  `tools/verify_export.py` checks a font exported from FontLab after
+  "Apply" against the calculation.
 
-## Лицензия
+## License
 
-MIT, см. [LICENSE](../LICENSE). Copyright © 2026 Sasha Pavljenko.
-Лицензия относится к сценарию; шрифты, обработанные им, принадлежат их
-авторам.
+MIT, see [LICENSE](../LICENSE). Copyright © 2026 Sasha Pavljenko.
+The license applies to the script; fonts processed by it belong to their
+authors.

@@ -9,15 +9,15 @@ import unittest
 from autokerner import auto
 from autokerner.model import Glyph, Master
 from autokerner.options import Options
-from tests.synthetic import мастер, прямоугольник
+from tests.synthetic import cur_master, rect_contour
 
 
 def fixture(weight=400):
-    m = мастер(weight=weight)
-    body = Glyph('stem', [], 180, [прямоугольник(40, -190, 100, 500)])
-    dot = Glyph('mark', [0x0307], 0, [прямоугольник(40, 610, 100, 680)])
+    m = cur_master(weight=weight)
+    body = Glyph('stem', [], 180, [rect_contour(40, -190, 100, 500)])
+    dot = Glyph('mark', [0x0307], 0, [rect_contour(40, 610, 100, 680)])
     j = Glyph('j', [ord('j')], 420,
-              [прямоугольник(280, -190, 340, 500), прямоугольник(280, 610, 340, 680)],
+              [rect_contour(280, -190, 340, 500), rect_contour(280, 610, 340, 680)],
               ['stem', 'mark'])
     return Master(m.upm, m.glyphs + [body, dot, j], m.x_height, m.cap_height,
                   label=str(weight), weight=weight)

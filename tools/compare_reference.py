@@ -1,13 +1,13 @@
-"""Сверка с расчётом исходной программы.
+"""Check against the reference calculation.
 
-    python3 tools/compare_reference.py шрифт.otf авторасчёт.json
-    python3 tools/compare_reference.py папка-срезов авторасчёт.json
+    python3 tools/compare_reference.py font.otf reference.json
+    python3 tools/compare_reference.py instances-folder reference.json
 
-Вариативный шрифт исходная программа меряет по срезам весов (`срезы/100.otf` …
-рядом с `авторасчёт.json`): папка срезов — это мастера, вес — имя файла.
+The reference program measures a variable font by weight instances (`instances/100.otf` …
+next to `reference.json`): the instances folder is the masters, weight is the file name.
 
-Эталон — `авторасчёт.json`, который пишет исходная программа. Печатает, что
-разошлось: поля знаков, пробел, классы, ячейки и пары кернинга.
+Reference — `reference.json` written by the reference program. Prints what
+differs: glyph sidebearings, space, classes, cells and kerning pairs.
 """
 
 import json
@@ -20,62 +20,62 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from autokerner import auto, otf  # noqa: E402
 
 
-def _pairs(ряд):
-    return {ряд[i]: ряд[i + 1] for i in range(0, len(ряд), 2)}
+def _pairs(row_items):
+    return {row_items[i]: row_items[i + 1] for i in range(0, len(row_items), 2)}
 
 
 def compare(font_path, json_path, verbose=True):
-    эталон = json.load(open(json_path))
+    reference_glyph = json.load(open(json_path))
     if os.path.isdir(font_path):
-        срезы = sorted((float(os.path.splitext(ф)[0]), ф) for ф in os.listdir(font_path)
-                       if ф.endswith((".otf", ".ttf")))
-        мастера = [otf.load_master(os.path.join(font_path, ф), weight=вес) for вес, ф in срезы]
+        slices_dir = sorted((float(os.path.splitext(shp)[0]), shp) for shp in os.listdir(font_path)
+                       if shp.endswith((".otf", ".ttf")))
+        master_list = [otf.load_master(os.path.join(font_path, shp), weight=weight_value) for weight_value, shp in slices_dir]
     else:
-        мастера = [otf.load_master(font_path)]
+        master_list = [otf.load_master(font_path)]
     t = time.time()
-    итог = auto.run(мастера).to_json()
-    прошло = time.time() - t
-    расхождений = 0
+    result_obj = auto.run(master_list).to_json()
+    elapsed_time = time.time() - t
+    discrepancy_count = 0
 
-    def сказать(*слова):
+    def report_diff(*words):
         if verbose:
-            print(*слова)
+            print(*words)
 
-    # поля
-    э = {имя: _pairs(ряд) for имя, ряд in эталон["spacing"].items()}
-    м = {имя: _pairs(ряд) for имя, ряд in итог["spacing"].items()}
-    for имя in sorted(set(э) | set(м)):
-        a, b = э.get(имя), м.get(имя)
+    # sidebearings
+    screen_rect = {gname: _pairs(row_items) for gname, row_items in reference_glyph["spacing"].items()}
+    mst = {gname: _pairs(row_items) for gname, row_items in result_obj["spacing"].items()}
+    for gname in sorted(set(screen_rect) | set(mst)):
+        a, b = screen_rect.get(gname), mst.get(gname)
         if a is None or b is None:
-            расхождений += 1
-            сказать("поля: знак", имя, "только в", "эталоне" if b is None else "нашем", a or b)
+            discrepancy_count += 1
+            report_diff("sidebearings: glyph", gname, "only in", "reference" if b is None else "ours", a or b)
             continue
-        for вес in set(a) | set(b):
-            if a.get(вес) != b.get(вес):
-                расхождений += 1
-                сказать("поля:", имя, вес, "эталон", a.get(вес), "наш", b.get(вес))
-    if _pairs(эталон["space"]) != _pairs(итог["space"]):
-        расхождений += 1
-        сказать("пробел: эталон", эталон["space"], "наш", итог["space"])
-    # кернинг
-    эк, мк = эталон["kern"], итог["kern"]
-    for ключ in ("precision", "truncated", "weights"):
-        if эк[ключ] != мк[ключ]:
-            расхождений += 1
-            сказать("кернинг:", ключ, "эталон", эк[ключ], "наш", мк[ключ])
-    for ключ in ("leftClass", "rightClass", "cells", "pairs"):
-        a, b = эк[ключ], мк[ключ]
-        разные = [к for к in set(a) | set(b) if a.get(к) != b.get(к)]
-        if разные:
-            расхождений += len(разные)
-            сказать("кернинг: %s — расходится %d из %d/%d" % (ключ, len(разные), len(a), len(b)))
-            for к in sorted(разные)[:12]:
-                сказать("   ", к, "эталон", a.get(к), "наш", b.get(к))
-    сказать("%s: знаков с полями %d (эталон %d), пар %d (эталон %d), ячеек %d (эталон %d), "
-            "расхождений %d, расчёт %.1f с" % (
-                os.path.basename(font_path), len(м), len(э), len(мк["pairs"]), len(эк["pairs"]),
-                len(мк["cells"]), len(эк["cells"]), расхождений, прошло))
-    return расхождений
+        for weight_value in set(a) | set(b):
+            if a.get(weight_value) != b.get(weight_value):
+                discrepancy_count += 1
+                report_diff("sidebearings:", gname, weight_value, "reference", a.get(weight_value), "ours", b.get(weight_value))
+    if _pairs(reference_glyph["space"]) != _pairs(result_obj["space"]):
+        discrepancy_count += 1
+        report_diff("space: reference", reference_glyph["space"], "ours", result_obj["space"])
+    # kerning
+    ref_kern, our_kern = reference_glyph["kern"], result_obj["kern"]
+    for pair_key in ("precision", "truncated", "weights"):
+        if ref_kern[pair_key] != our_kern[pair_key]:
+            discrepancy_count += 1
+            report_diff("kerning:", pair_key, "reference", ref_kern[pair_key], "ours", our_kern[pair_key])
+    for pair_key in ("leftClass", "rightClass", "cells", "pairs"):
+        a, b = ref_kern[pair_key], our_kern[pair_key]
+        differing = [elem for elem in set(a) | set(b) if a.get(elem) != b.get(elem)]
+        if differing:
+            discrepancy_count += len(differing)
+            report_diff("kerning: %s — differs %d of %d/%d" % (pair_key, len(differing), len(a), len(b)))
+            for elem in sorted(differing)[:12]:
+                report_diff("   ", elem, "reference", a.get(elem), "ours", b.get(elem))
+    report_diff("%s: glyphs with sidebearings %d (reference %d), pairs %d (reference %d), cells %d (reference %d), "
+            "differences %d, calculation %.1f s" % (
+                os.path.basename(font_path), len(mst), len(screen_rect), len(our_kern["pairs"]), len(ref_kern["pairs"]),
+                len(our_kern["cells"]), len(ref_kern["cells"]), discrepancy_count, elapsed_time))
+    return discrepancy_count
 
 
 if __name__ == "__main__":

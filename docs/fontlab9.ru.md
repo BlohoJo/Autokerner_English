@@ -1,38 +1,38 @@
-**[FontLab 8](fontlab8.ru.md) | FontLab 9** · [English / полная инструкция](fontlab9.md)
+**[FontLab 8](fontlab8.ru.md) | FontLab 9** · [Full manual](fontlab9.md)
 
 # Autokerner 9 Hybrid · 0.1.0 beta
 
-[Скачать ZIP](https://github.com/pavljenko/Autokerner/releases/download/fl9-v0.1.0-beta.1/autokerner-fontlab9-v0.1.0-beta.1.zip)
-· [Проверки](validation/README.md)
+[Download ZIP](https://github.com/pavljenko/Autokerner/releases/download/fl9-v0.1.0-beta.1/autokerner-fontlab9-v0.1.0-beta.1.zip)
+· [Validation](validation/README.md)
 
-Полный интерфейс стабильной версии сохранён. Добавлены независимый выбор
-движков апрошей и кернинга, сравнение предложений, сохраняющий путь для
-авторской текстовой `kern`, экспорт TT-мастеров/VF и перенос исходной
-поддерживаемой `avar` через обычное сохранение VFJ.
+The full interface of the stable version is preserved. Added independent choice
+of spacing and kerning engines, proposal comparison, path-preserving for
+custom text `kern`, TT-masters/VF export and transfer of original
+supported `avar` through regular VFJ save.
 
-Для показанного на слайде сочетания выберите **Spacing: Autokerner**,
-**Kerning: FL Neural**. Скрипт не выбирает «лучший» вариант автоматически:
-после Calculate / Compare proposals дизайнер просматривает и применяет правки.
-Новые движки FontLab 9 полезны, а гибрид даёт возможность сочетать подходы.
+For the combination shown on the slide, select **Spacing: Autokerner**,
+**Kerning: FL Neural**. The script does not choose the "best" option automatically:
+after Calculate / Compare proposals the designer reviews and applies edits.
+The new FontLab 9 engines are useful, and the hybrid allows combining approaches.
 
-Установка: поместите `Autokerner9.py` в папку Scripts FontLab 9 и обновите
-меню Scripts. Для VF-экспорта импортируйте включённый профиль
-`resources/Autokerner9-compatible-TT.fl_profile`. Настройки версии для FontLab 8
-не переписываются. Языки RU/EN/DE и Fine-tuning сохранены.
+Installation: place `Autokerner9.py` in the FontLab 9 Scripts folder and update
+the Scripts menu. For VF export import the included profile
+`resources/Autokerner9-compatible-TT.fl_profile`. FontLab 8 version settings
+are not overwritten. RU/EN/DE languages and Fine-tuning are preserved.
 
-Авторская текстовая kern требует **Add to it**. В многомастерном случае Apply
-применяет апроши и готовит план экспорта; исходная kern остаётся. Кнопки
-Export VF / Export TT masters создают файлы. Revert отменяет апроши и план,
-но не удаляет уже экспортированные файлы.
+Custom text kern requires **Add to it**. In multi-master case Apply
+applies spacing and prepares export plan; original kern remains. Buttons
+Export VF / Export TT masters create files. Revert cancels spacing and plan,
+but does not delete already exported files.
 
-Предпросмотр Classic не воспроизводит эффективный шейпинг текстовой kern,
-включая простые пары. Неподдерживаемый синтаксис блокируется. Точное сохранение
-avar проверено на одноосевом Nunito, avar v1; универсальная поддержка осей
-и профилей не заявляется. Проверено на macOS FontLab 9.0.9806; Windows не проверен.
+Classic preview does not reproduce effective shaping of text kern,
+including simple pairs. Unsupported syntax is blocked. Accurate preservation of
+avar verified on single-axis Nunito, avar v1; universal support for axes
+and profiles is not claimed. Tested on macOS FontLab 9.0.9806; Windows not tested.
 
-[Слайды и методика](fontlab9.md#spacing-examples): три исходных входа без
-порчи и один контролируемый. Yanone исключён из подборки. Локальные примеры
-не доказывают общего превосходства. Скрипт не заменяет работу дизайнера.
+[Slides and methodology](fontlab9.md#spacing-examples): three original inputs without
+corruption and one controlled. Yanone excluded from selection. Local examples
+do not prove general superiority. The script does not replace designer's work.
 
-[Автор и поддержка](https://pavljenko.ru/product/autokerner) ·
-[ошибки](https://github.com/pavljenko/Autokerner/issues). MIT.
+[Author and support](https://pavljenko.ru/product/autokerner) ·
+[issues](https://github.com/pavljenko/Autokerner/issues). MIT.
