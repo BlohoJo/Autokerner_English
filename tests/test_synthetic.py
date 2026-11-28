@@ -1,4 +1,4 @@
-"""Расчёт на рисованном шрифте: что правило правит и чего не трогает"""
+"""Calculation on an outline font: what the rule changes and what it keeps"""
 
 import os
 import sys
@@ -53,7 +53,7 @@ class MastersTest(unittest.TestCase):
         self.assertEqual(k.weights, [300.0, 700.0])
         for числа in list(k.cells.values()) + list(k.pairs.values()):
             self.assertEqual(len(числа), 2)
-        # знак правится на всех мастерах, если выбился хоть на одном
+        # a glyph is changed on all masters if it's off on at least one
         for имя, по_мастерам in итог.spacing.items():
             self.assertEqual(sorted(по_мастерам), [0, 1], имя)
 

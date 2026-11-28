@@ -18,7 +18,7 @@ def embed(source):
         info = axis_map.with_native_axes(fontpr.get_font_info(font_id=source.package.fgId), axes)
         reference = axis_map.capture(source.font.path,info,axes)
         if reference['status'] != 'ready':
-            return {'status':'unavailable','reason':reference.get('reason','Нет исходной avar')}
+            return {'status':'unavailable','reason':reference.get('reason','No source avar')}
         axis_map.verify_reference(reference,axes)
         allowed = True
     else:
@@ -49,7 +49,7 @@ class Service:
             for signal,method in self.SIGNALS:
                 callback=getattr(self,method)
                 if self.items.connect(signal,callback) is False:
-                    raise RuntimeError('FontLab не подключил событие '+signal)
+                    raise RuntimeError('FontLab did not hook event '+signal)
                 self.connections.append((signal,callback))
         except Exception:
             self.stop();raise

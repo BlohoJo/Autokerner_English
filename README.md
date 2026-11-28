@@ -12,7 +12,7 @@ The designer makes the final decision.
 | Fixes spacing of independently changed composite letters. | Includes the same composite-letter fix. Public beta; finite coverage, not universal compatibility. |
 | **[Download FontLab 8 ZIP](https://github.com/pavljenko/Autokerner/releases/download/v1.0.1/autokerner-v1.0.1.zip)** | **[Download FontLab 9 ZIP](https://github.com/pavljenko/Autokerner/releases/download/fl9-v0.1.0-beta.1/autokerner-fontlab9-v0.1.0-beta.1.zip)** |
 
-[Русский](README.ru.md) · [Changes](CHANGELOG.md) · [Validation and limits](docs/validation/README.md)
+[Alternate README (translated from Russian)](README.ru.md) · [Changes](CHANGELOG.md) · [Validation and limits](docs/validation/README.md)
 
 ![Autokerner](docs/images/00-cover.png)
 

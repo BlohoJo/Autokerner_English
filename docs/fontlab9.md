@@ -1,4 +1,4 @@
-**[FontLab 8](fontlab8.md) | FontLab 9** · [Русский](fontlab9.ru.md)
+**[FontLab 8](fontlab8.md) | FontLab 9** · [Short guide (translated from Russian)](fontlab9.ru.md)
 
 # Autokerner 9 Hybrid · 0.1.0 beta
 

@@ -1,25 +1,25 @@
-"""Что окажется в шрифте после записи — для живой строки, таблиц правок и
-самой записи. Без FontLab: на вход — итог расчёта, мастера и прежний
-кернинг (`fontlab_bridge.OldKerning` или любой объект с `value`, `has`,
+"""What will end up in the font after writing — for the live preview, edit tables, and
+the writing itself. Without FontLab: input — calculation result, masters, and old
+kerning (`fontlab_bridge.OldKerning` or any object with `value`, `has`,
 `count`).
 """
 
 from .kerning import estimate_size, merge_pairs, replace_pairs
 from .options import MERGE, REPLACE
 
-# Как пишется кернинг
-WHOLE = "whole"          # прежний снимается, ставятся классы и пары расчёта
-MISSING = "missing"      # дописать: пары расчёта, у которых в шрифте нет своего числа
-SELECTED = "selected"    # заменить пары с выделенными знаками, прочее не трогать
+# How kerning is written
+WHOLE = "whole"          # the old is removed, classes and pairs from the calculation are written
+MISSING = "missing"      # add: pairs from the calculation that have no value of their own in the font
+SELECTED = "selected"    # replace pairs with selected glyphs, leave the rest alone
 
 DEFAULT_TEXT = "AVATAR Type, Tokyo LTV «Ау» Wavy ТАУ ГОРА Учёт: Тётя «Гугл» 7,4 rv."
 
 
 def kept_glyphs(master, marked):
-    """Знаки, чей кернинг не трогается: помеченные цветом и те, что идут за
-    помеченной базой, — буква с диакритикой по Юникоду (Á за A) и составной
-    знак, чей первый компонент помечен. Так принято кернить диакритику —
-    одним классом с базой; поля её и так едут за базой"""
+    """Glyphs whose kerning is not touched: those with a color mark and those that follow
+    a marked base — a letter with accents by Unicode (Á after A) and a composite
+    glyph whose first component is marked. This is the accepted way to kern accents —
+    in one class with the base; their sidebearings already follow the base"""
     from .unicode_props import base_code
     помечены = set(marked)
     вышло = set(помечены)
@@ -39,10 +39,10 @@ def kept_glyphs(master, marked):
 
 
 def write_mode(options, old, only=None):
-    """Как пишется кернинг: `WHOLE`, `MISSING` или `SELECTED`.
+    """How kerning is written: `WHOLE`, `MISSING`, or `SELECTED`.
 
-    Дописывать не к чему, если кернинга нет ни на одном мастере, — тогда
-    пишется целиком (классами, а не тысячами пар знаков)"""
+    Nothing to add to if there's no kerning on any master — then it's
+    written entirely (as classes, not thousands of glyph pairs)"""
     if only:
         return MISSING if options.kern_mode == MERGE else SELECTED
     if options.kern_mode == MERGE and any(k.count for k in old):
@@ -51,11 +51,11 @@ def write_mode(options, old, only=None):
 
 
 def kern_after(plan, old, w, mode, only=None, rejected=(), writes=None):
-    """Число пары после записи на мастере w: `value(левый, правый)`.
-    `old` — прежний кернинг этого мастера; `rejected` — пары «л|п», снятые
-    в окне (остаются как были); `writes` — пары, которые запишутся в
-    режимах `MISSING` и `SELECTED` (`pair_writes`): с ними ответ точен и
-    тогда, когда часть пар не влезла в предел"""
+    """Pair value after writing on master w: `value(left, right)`.
+    `old` — old kerning of this master; `rejected` — pairs “l|r” removed
+    in the window (stay as they were); `writes` — pairs that will be written in
+    `MISSING` and `SELECTED` modes (`pair_writes`): with them the answer is exact even
+    when some pairs didn't fit the limit"""
     def value(левый, правый):
         ключ = левый + "|" + правый
         if rejected and ключ in rejected:
@@ -72,10 +72,10 @@ def kern_after(plan, old, w, mode, only=None, rejected=(), writes=None):
 
 
 def pair_writes(plan, names, coded, old, mode, limit=None, only=None, rejected=()):
-    """Пары знаков, которые запишутся в режимах `MISSING` и `SELECTED`:
-    ({«л|п»: [числа по мастерам]}, сколько не влезло в предел).
-    `names` и `coded` — знаки шрифта по порядку и есть ли у них код;
-    `old` — прежний кернинг по мастерам"""
+    """Glyph pairs to be written in `MISSING` and `SELECTED` modes:
+    ({“left|right”: [values by masters]}, how many exceeded the limit).
+    `names` and `coded` — font glyphs in order and whether they have a code;
+    `old` — previous kerning by masters"""
     only = set(only) if only else None
     if mode == MISSING:
         пары, усечено = merge_pairs(plan, names, coded, lambda л, п: any(k.has(л, п) for k in old),
@@ -89,16 +89,16 @@ def pair_writes(plan, names, coded, old, mode, limit=None, only=None, rejected=(
 
 
 def size_estimate(plan, mode, pairs=None):
-    """Сколько примерно займёт записанный кернинг одного мастера, байт"""
+    """Roughly how much the written kerning of one master will take, bytes"""
     if mode == WHOLE:
         return estimate_size(plan)
     return 3 * len(pairs or ())
 
 
 def changed_pairs(names, before, after, top=300, glyph=None):
-    """Пары, у которых число меняется: [(левый, правый, было, станет)] от
-    крупных изменений. `glyph` — только пары с этим знаком (все, без
-    предела); иначе — `top` крупнейших среди `names`"""
+    """Pairs whose value changes: [(left, right, was, will be)] from
+    large changes. `glyph` — only pairs with this glyph (all, no
+    limit); otherwise — `top` largest among `names`"""
     вышло = []
     if glyph is not None:
         ключи = [(glyph, п) for п in names] + [(л, glyph) for л in names if л != glyph]
@@ -118,8 +118,8 @@ def changed_pairs(names, before, after, top=300, glyph=None):
 
 
 def parse_text(text, master):
-    """Строка — в имена знаков мастера. «/имя» — знак по имени (до пробела
-    или следующей «/»), «//» — сама косая; символ без знака пропускается"""
+    """String — into glyph names of the master. “/name” — glyph by name (up to space
+    or next “/”), “//” — the slash itself; a character with no glyph is skipped"""
     имена = []
     i, n = 0, len(text)
     while i < n:
@@ -143,8 +143,8 @@ def parse_text(text, master):
 
 
 def layout(names, master, kern=None):
-    """Места знаков строки: [(имя, x)] и ширина строки. `kern(л, п)` —
-    кернинг пары (None — без кернинга)"""
+    """Positions of string glyphs: [(name, x)] and string width. `kern(l, r)` —
+    pair kerning (None — no kerning)"""
     места = []
     x = 0
     прежний = None
@@ -161,8 +161,8 @@ def layout(names, master, kern=None):
 
 
 def spacing_after(result, w, rejected=()):
-    """Правки полей мастера w после записи: имя → (сдвиг, ширина), без
-    снятых в окне знаков"""
+    """Sidebearing edits of master w after writing: name → (shift, width), without
+    glyphs removed in the window"""
     вышло = {}
     for имя, по_мастерам in result.spacing.items():
         место = по_мастерам.get(w)

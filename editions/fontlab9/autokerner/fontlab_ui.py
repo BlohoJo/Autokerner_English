@@ -1,16 +1,16 @@
-"""Окно сценария в FontLab 8.
+"""Script window in FontLab 8.
 
-Раскладка идёт за работой пользователя: слева — что сделать и как
-(сверху главное: что считать, затем какие знаки и мастера, ниже правило;
-тонкая настройка свёрнута), справа — что выйдет (итог числами, живая
-строка, правки с галочками), внизу — ход расчёта и кнопки. Шрифт меняет
-только «Применить»; «Вернуть как было» откатывает последнюю запись.
+The layout follows the user's work: on the left — what to do and how
+(at the top the main things: what to calculate, then which glyphs and masters, below the rule;
+fine-tuning is collapsed), on the right — what will come out (summary in numbers, live
+preview, edits with checkboxes), at the bottom — progress and buttons. The font is changed
+only by Apply; Revert rolls back the last write.
 
-Окно не модальное: пока оно открыто, можно выделять знаки в окне шрифта.
-Расчёт идёт в главном потоке — FontLab иначе не даёт трогать шрифт, — а
-окно между шагами отвечает (`processEvents`); «Стоп» прерывает расчёт.
-Кнопки не реагируют на Enter: Enter в строке поиска не должен записать
-шрифт.
+The window is non-modal: while it's open, you can select glyphs in the font window.
+Calculation runs in the main thread — FontLab otherwise doesn't let you touch the font — and
+the window responds between steps (`processEvents`); Stop interrupts the calculation.
+Buttons don't respond to Enter: Enter in the search field shouldn't write the
+font.
 """
 
 import html
@@ -33,149 +33,148 @@ from .outcome import SELECTED as SELECTED_PAIRS
 from .report import build
 
 _TEXT = {
-    "title": ("Автокернер", "Autokerner"),
-    "masters_n": ("мастеров: %d", "masters: %d"),
-    "glyphs_n": ("знаков: %d", "glyphs: %d"),
-    "no_font": ("Откройте шрифт в FontLab и запустите сценарий снова.",
+    "title": ("Autokerner", "Autokerner"),
+    "masters_n": ("masters: %d", "masters: %d"),
+    "glyphs_n": ("glyphs: %d", "glyphs: %d"),
+    "no_font": ("Open a font in FontLab and run the script again.",
                 "Open a font in FontLab and run the script again."),
-    # ── слева: что сделать ──
-    "sec_what": ("Что сделать", "What to do"),
-    "do_spacing": ("Апроши — поля знаков", "Spacing — sidebearings"),
-    "do_spacing_tip": ("Левое и правое поле каждого знака по площади белого, на всех мастерах. "
-                       "Диакритика и составные знаки идут за своей основой.",
+    # ── left: what to do ──
+    "sec_what": ("What to do", "What to do"),
+    "do_spacing": ("Spacing — sidebearings", "Spacing — sidebearings"),
+    "do_spacing_tip": ("Left and right sidebearings of every glyph by white area, on all masters. Accented and "
+                       "composite glyphs follow their base.",
                        "Left and right sidebearings of every glyph by white area, on all masters. "
                        "Accented and composite glyphs follow their base."),
-    "do_space": ("Пробел — ширина межсловного", "Word space width"),
-    "do_space_tip": ("Ширина пробела — доля средней ширины строчной (см. «Тонкая настройка»). "
-                     "Правится, только если пробел заметно шире правила.",
+    "do_space": ("Word space width", "Word space width"),
+    "do_space_tip": ("Space width as a share of the median lowercase width (see Fine-tuning). Changed only if the "
+                     "space is clearly wider than the rule.",
                      "Space width as a share of the median lowercase width (see Fine-tuning). "
                      "Changed only if the space is clearly wider than the rule."),
-    "do_kerning": ("Кернинг — классы и пары", "Kerning — classes and pairs"),
-    "do_kerning_tip": ("Кернинг считается по новым полям: классы общие на все мастера, числа — свои "
-                       "у каждого.", "Kerning is measured with the new sidebearings: classes shared by all "
+    "do_kerning": ("Kerning — classes and pairs", "Kerning — classes and pairs"),
+    "do_kerning_tip": ("Kerning is measured with the new sidebearings: classes shared by all masters, values per "
+                       "master.", "Kerning is measured with the new sidebearings: classes shared by all "
                        "masters, values per master."),
-    "mode_label": ("Свой кернинг шрифта:", "The font's own kerning:"),
-    "mode_replace": ("Заменить целиком", "Replace entirely"),
-    "mode_merge": ("Дописать к своему", "Add to it"),
-    "mode_replace_note": ("Прежние пары и классы кернинга снимаются, ставятся новые.",
+    "mode_label": ("The font's own kerning:", "The font's own kerning:"),
+    "mode_replace": ("Replace entirely", "Replace entirely"),
+    "mode_merge": ("Add to it", "Add to it"),
+    "mode_replace_note": ("Existing kerning pairs and classes are removed, the new ones are written.",
                           "Existing kerning pairs and classes are removed, the new ones are written."),
-    "mode_merge_note": ("Ваши пары и классы остаются как есть; дописываются пары, которых у вас нет "
-                        "(парами знаков). Пустой кернинг пишется целиком.",
+    "mode_merge_note": ("Your pairs and classes stay as they are; only pairs you don't have are added (as glyph "
+                        "pairs). An empty kerning is written entirely.",
                         "Your pairs and classes stay as they are; only pairs you don't have are added "
                         "(as glyph pairs). An empty kerning is written entirely."),
-    "sec_where": ("Какие знаки", "Which glyphs"),
-    "glyphs_all": ("Все знаки шрифта", "All glyphs"),
-    "glyphs_sel": ("Только выделенные в окне шрифта", "Only those selected in the font window"),
-    "glyphs_sel_n": ("Только выделенные в окне шрифта (сейчас: %d)",
+    "sec_where": ("Which glyphs", "Which glyphs"),
+    "glyphs_all": ("All glyphs", "All glyphs"),
+    "glyphs_sel": ("Only those selected in the font window", "Only those selected in the font window"),
+    "glyphs_sel_n": ("Only those selected in the font window (now: %d)",
                      "Only those selected in the font window (now: %d)"),
-    "glyphs_sel_tip": ("Поля правятся только у выделенных; кернинг пишется парами знаков с ними, "
-                       "прочий не трогается. Выделение читается при нажатии «Посчитать».",
+    "glyphs_sel_tip": ("Only the selected glyphs are respaced; kerning is written as glyph pairs with them, the rest "
+                       "is left alone. The selection is read when you press Calculate.",
                        "Only the selected glyphs are respaced; kerning is written as glyph pairs with them, "
                        "the rest is left alone. The selection is read when you press Calculate."),
-    "keep_formula": ("Не трогать знаки с формулами метрик", "Keep glyphs with metrics formulas"),
-    "keep_formula_tip": ("Знаки, у которых поле или ширина заданы формулой FontLab (=H, =n+10): "
-                         "правка перебила бы формулу.",
+    "keep_formula": ("Keep glyphs with metrics formulas", "Keep glyphs with metrics formulas"),
+    "keep_formula_tip": ("Glyphs whose sidebearing or width is a FontLab formula (=H, =n+10): a change would override "
+                         "it.",
                          "Glyphs whose sidebearing or width is a FontLab formula (=H, =n+10): "
                          "a change would override it."),
-    "keep_marked": ("Не трогать знаки с цветной меткой", "Keep glyphs with a color mark"),
-    "keep_marked_tip": ("Пометьте цветом (Glyph → Flag) знаки, выверенные рукой, — расчёт не тронет ни их "
-                        "поля, ни кернинг: пары с ними останутся как были, и у букв с диакритикой на их "
-                        "основе тоже. Если соседи получат новые поля, числа этих пар прежние, а зазор может "
-                        "стать другим.",
+    "keep_marked": ("Keep glyphs with a color mark", "Keep glyphs with a color mark"),
+    "keep_marked_tip": ("Flag hand-tuned glyphs with a color (Glyph → Flag) — the calculation leaves both their "
+                        "sidebearings and their kerning alone: pairs with them stay as they were, and so do those of "
+                        "accented letters built on them. If a neighbour gets new sidebearings, these pairs keep their "
+                        "numbers but the gap may look different.",
                         "Flag hand-tuned glyphs with a color (Glyph → Flag) — the calculation leaves both their "
                         "sidebearings and their kerning alone: pairs with them stay as they were, and so do "
                         "those of accented letters built on them. If a neighbour gets new sidebearings, these "
                         "pairs keep their numbers but the gap may look different."),
-    "nbsp": ("Неразрывный пробел — шириной как пробел", "No-break space as wide as the space"),
-    "nbsp_tip": ("Разная ширина пробела и неразрывного пробела — частая ошибка (её ловит FontBakery).",
+    "nbsp": ("No-break space as wide as the space", "No-break space as wide as the space"),
+    "nbsp_tip": ("Different widths of space and no-break space are a common error (FontBakery checks it).",
                  "Different widths of space and no-break space are a common error (FontBakery checks it)."),
-    "sec_masters": ("Мастера", "Masters"),
-    "sec_rule": ("Правило", "Rule"),
-    "preset": ("Набор:", "Preset:"),
-    "custom": ("Свой", "Custom"),
-    "custom_note": ("Числа изменены вручную.", "Numbers changed by hand."),
-    "fine": ("Тонкая настройка", "Fine-tuning"),
-    "sub_spacing": ("Апроши", "Spacing"),
-    "looseness": ("Разрядка", "Looseness"),
-    "looseness_tip": ("Плотнее (−) или свободнее (+) всё вместе: эталон белого умножается на 1 + доля. "
-                      "0 — своя плотность шрифта. Все знаки группы сдвигаются одинаково.",
+    "sec_masters": ("Masters", "Masters"),
+    "sec_rule": ("Rule", "Rule"),
+    "preset": ("Preset:", "Preset:"),
+    "custom": ("Custom", "Custom"),
+    "custom_note": ("Numbers changed by hand.", "Numbers changed by hand."),
+    "fine": ("Fine-tuning", "Fine-tuning"),
+    "sub_spacing": ("Spacing", "Spacing"),
+    "looseness": ("Looseness", "Looseness"),
+    "looseness_tip": ("Tighter (−) or looser (+) overall: the white-area target is scaled by 1 + share. 0 keeps the "
+                      "font's own colour. All glyphs of a group move alike.",
                       "Tighter (−) or looser (+) overall: the white-area target is scaled by 1 + share. "
                       "0 keeps the font's own colour. All glyphs of a group move alike."),
-    "threshold": ("Чувствительность", "Sensitivity"),
-    "threshold_tip": ("Знак правится, если поле уходит от правила больше чем на столько тысячных кегля. "
-                      "Меньше — правок больше.",
+    "threshold": ("Sensitivity", "Sensitivity"),
+    "threshold_tip": ("A glyph is changed if a sidebearing is off by more than this many 1/1000 em. Smaller — more "
+                      "changes.",
                       "A glyph is changed if a sidebearing is off by more than this many 1/1000 em. "
                       "Smaller — more changes."),
-    "word_gap": ("Пробел — доля строчной", "Space — share of lowercase"),
-    "word_gap_tip": ("Целевая ширина пробела — эта доля медианной ширины строчной.",
+    "word_gap": ("Space — share of lowercase", "Space — share of lowercase"),
+    "word_gap_tip": ("Target space width — this share of the median lowercase width.",
                      "Target space width — this share of the median lowercase width."),
-    "space_fit": ("Широкий пробел", "Wide word space"),
-    "space_fit_items": ("сузить до края допуска|сузить до нормы", "narrow to the tolerance edge|narrow to the target"),
-    "space_fit_tip": ("Пробел шире нормы больше чем на четверть сужается. «До края допуска» — осторожно, пробел "
-                      "остаётся на верхней границе допуска. «До нормы» — до самой целевой ширины, как в исходном "
-                      "правиле: набор плотнее, хорошо для узких и акцидентных шрифтов.",
+    "space_fit": ("Wide word space", "Wide word space"),
+    "space_fit_items": ("narrow to the tolerance edge|narrow to the target", "narrow to the tolerance edge|narrow to the target"),
+    "space_fit_tip": ("A word space more than a quarter wider than the target is narrowed. “To the tolerance edge” is "
+                      "cautious: the space stays at the upper edge of the tolerance. “To the target” goes all the way, "
+                      "as in the original rule: tighter setting, good for condensed and display faces.",
                       "A word space more than a quarter wider than the target is narrowed. “To the tolerance edge” is "
                       "cautious: the space stays at the upper edge of the tolerance. “To the target” goes all the way, "
                       "as in the original rule: tighter setting, good for condensed and display faces."),
-    "sub_kerning": ("Кернинг", "Kerning"),
-    "strength": ("Сила", "Strength"),
-    "strength_tip": ("Насколько закрывать «карман» белого между знаками: 100 % — правило, "
-                     "больше — пары сильнее.", "How much of the white pocket between glyphs to close: "
+    "sub_kerning": ("Kerning", "Kerning"),
+    "strength": ("Strength", "Strength"),
+    "strength_tip": ("How much of the white pocket between glyphs to close: 100% — the rule, more — stronger pairs.", "How much of the white pocket between glyphs to close: "
                      "100% — the rule, more — stronger pairs."),
-    "kthreshold": ("Не кернить меньше", "Skip pairs below"),
-    "kthreshold_tip": ("Пары меньше этого (тысячных кегля) не пишутся.",
+    "kthreshold": ("Skip pairs below", "Skip pairs below"),
+    "kthreshold_tip": ("Pairs smaller than this (1/1000 em) are not written.",
                        "Pairs smaller than this (1/1000 em) are not written."),
-    "clearance": ("Зазор", "Clearance"),
-    "clearance_tip": ("Ближе этого (тысячных кегля) чернила пары не сходятся.",
+    "clearance": ("Clearance", "Clearance"),
+    "clearance_tip": ("The ink of a pair never comes closer than this (1/1000 em).",
                       "The ink of a pair never comes closer than this (1/1000 em)."),
-    "precision": ("Точность классов", "Class precision"),
-    "precision_tip": ("Насколько пары класса могут расходиться с точным числом. Тоньше — классов и пар "
-                      "больше, файл крупнее.", "How far a class pair may differ from the exact value. "
+    "precision": ("Class precision", "Class precision"),
+    "precision_tip": ("How far a class pair may differ from the exact value. Finer — more classes and pairs, a bigger "
+                      "file.", "How far a class pair may differ from the exact value. "
                       "Finer — more classes and pairs, a bigger file."),
-    "limit": ("Предел пар знаков", "Glyph pair limit"),
-    "limit_tip": ("Сколько пар знаков (исключений из классов) писать. Считаются всегда все пары; "
-                  "предел срабатывает только у больших шрифтов (сотни знаков и больше): тогда пишутся "
-                  "самые заметные, а точность классов грубеет.",
+    "limit": ("Glyph pair limit", "Glyph pair limit"),
+    "limit_tip": ("How many glyph pairs (class exceptions) to write. All pairs are always measured; the limit only "
+                  "matters for big fonts (hundreds of glyphs): then the most visible are written and class precision "
+                  "coarsens.",
                   "How many glyph pairs (class exceptions) to write. All pairs are always measured; "
                   "the limit only matters for big fonts (hundreds of glyphs): then the most visible are "
                   "written and class precision coarsens."),
-    "round": ("Округление", "Rounding"),
-    "round_tip": ("Значения кратны шагу (округляются в сторону свободнее).",
+    "round": ("Rounding", "Rounding"),
+    "round_tip": ("Values are multiples of the step (rounded toward looser).",
                   "Values are multiples of the step (rounded toward looser)."),
-    "max_tight": ("Не сжимать сильнее", "Never tighter than"),
-    "max_tight_tip": ("Самая сильная пара — не больше этого (тысячных кегля); 0 — без предела.",
+    "max_tight": ("Never tighter than", "Never tighter than"),
+    "max_tight_tip": ("The strongest pair is capped at this (1/1000 em); 0 — no cap.",
                       "The strongest pair is capped at this (1/1000 em); 0 — no cap."),
-    "max_loose": ("Не раздвигать сильнее", "Never looser than"),
-    "max_loose_tip": ("Пара не раздвигается больше этого (тысячных кегля), даже если чернила сходятся "
-                      "ближе зазора: иначе хвост Q или дробная черта раздвигают пары на полкегля; "
-                      "0 — без предела.",
+    "max_loose": ("Never looser than", "Never looser than"),
+    "max_loose_tip": ("A pair is never pushed apart by more than this (1/1000 em), even if the ink comes closer than "
+                      "the clearance: otherwise a Q tail or a fraction slash can push a pair half an em apart; 0 — no "
+                      "cap.",
                       "A pair is never pushed apart by more than this (1/1000 em), even if the ink comes "
                       "closer than the clearance: otherwise a Q tail or a fraction slash can push a pair "
                       "half an em apart; 0 — no cap."),
-    "no_limit": ("без предела", "no limit"),
-    "figures": ("Цифры с , . :", "Figures with , . :"),
-    "figures_items": ("как в правиле|без столкновений (7,4 · 3.5 · 12:30)|не кернить",
+    "no_limit": ("no limit", "no limit"),
+    "figures": ("Figures with , . :", "Figures with , . :"),
+    "figures_items": ("as in the rule|no collisions (7,4 · 3.5 · 12:30)|no kerning",
                       "as in the rule|no collisions (7,4 · 3.5 · 12:30)|no kerning"),
-    "figures_tip": ("Правило подтягивает запятую, точку и двоеточие к цифре по одной паре, и в числах вроде 7,4 "
-                    "цифры могут наехать друг на друга через знак. «Без столкновений»: цифра справа не подтягивается "
-                    "к знаку и не нависает над ним, а через знак цифры стоят не ближе, чем стояли бы рядом без него, — "
-                    "для этого ослабляется пара «цифра + знак» (запятая остаётся у цифры слева: «1917,»). "
-                    "«Не кернить» — эти пары не кернятся совсем.",
+    "figures_tip": ("The rule pulls comma, period and colon to a figure pair by pair, so in numbers like 7,4 the "
+                    "figures may run into each other across the mark. “No collisions”: the figure on the right is "
+                    "never pulled to the mark or over it, and across the mark the figures are never closer than they "
+                    "would be side by side — the figure + mark pair is loosened for that (the comma stays with the "
+                    "figure on its left: “1917,”). “No kerning” leaves these pairs unkerned.",
                     "The rule pulls comma, period and colon to a figure pair by pair, so in numbers like 7,4 the "
                     "figures may run into each other across the mark. “No collisions”: the figure on the right is "
                     "never pulled to the mark or over it, and across the mark the figures are never closer than they "
                     "would be side by side — the figure + mark pair is loosened for that (the comma stays with the "
                     "figure on its left: “1917,”). “No kerning” leaves these pairs unkerned."),
     "per_mille": (" /1000", " /1000"),
-    "side_h": ("С нуля: поле H", "From zero: H side"),
-    "side_h_tip": ("Если у шрифта нет своей расстановки (поля нулевые или у всех букв одинаковые), скрипт "
-                   "расставляет его с нуля. Плотность он берёт с букв-образцов, если вы расставили на глаз "
-                   "некоторые из n o h u m i l H O I N U (или п о н и Н О П И): остальные встанут по ним "
-                   "(образцы выровняются вместе со всеми). Иначе плотность угадывается по форме букв. Здесь её "
-                   "можно задать числом: среднее белое у стороны H, тысячных кегля; «авто» — не задавать. "
-                   "У многомастерного шрифта число задаёт средний по жирности мастер, а образцы — тот, где они "
-                   "расставлены; остальные мастера идут за ним с той же поправкой и сохраняют разницу весов. "
-                   "У расставленного шрифта это поле ни на что не влияет.",
+    "side_h": ("From zero: H side", "From zero: H side"),
+    "side_h_tip": ("If the font has no spacing of its own (zero sidebearings, or the same ones on every letter), the "
+                   "script spaces it from scratch. It takes the colour from sample letters if you have spaced some of "
+                   "n o h u m i l H O I N U by eye: the rest follow them (the samples are evened out along with the "
+                   "others). Otherwise the colour is guessed from the letter shapes. Here you can set it as a number: "
+                   "the average white beside H, in thousandths of the em; “auto” leaves it unset. In a multi-master "
+                   "font the number sets the master of middle weight, and samples set the master where they are "
+                   "spaced; the other masters follow it with the same correction and keep the difference between "
+                   "weights. For a spaced font this field does nothing.",
                    "If the font has no spacing of its own (zero sidebearings, or the same ones on every letter), "
                    "the script spaces it from scratch. It takes the colour from sample letters if you have "
                    "spaced some of n o h u m i l H O I N U by eye: the rest follow them (the samples are "
@@ -185,46 +184,42 @@ _TEXT = {
                    "In a multi-master font the number sets the master of middle weight, and samples set the master "
                    "where they are spaced; the other masters follow it with the same correction and keep the "
                    "difference between weights. For a spaced font this field does nothing."),
-    "auto": ("авто", "auto"),
-    "from_zero_on": ("Расставлять с нуля шрифт без своей расстановки", "Space a font with no spacing from scratch"),
-    "from_zero_on_tip": ("Шрифт без своей расстановки — поля нулевые или у почти всех букв одинаковые. "
-                         "Моноширинные и пиксельные шрифты не трогаются. Снимите галочку, если одинаковые "
-                         "поля у вас задуманы.",
+    "auto": ("auto", "auto"),
+    "from_zero_on": ("Space a font with no spacing from scratch", "Space a font with no spacing from scratch"),
+    "from_zero_on_tip": ("A font with no spacing: zero sidebearings, or the same ones on nearly every letter. "
+                         "Monospaced and pixel fonts are left alone. Untick if your equal sidebearings are on purpose.",
                          "A font with no spacing: zero sidebearings, or the same ones on nearly every letter. "
                          "Monospaced and pixel fonts are left alone. Untick if your equal sidebearings are on purpose."),
-    "from_zero": ("Своей расстановки у шрифта нет — поля поставлены с нуля. Белое у стороны H: %s "
-                  "тысячных кегля (%s). Плотнее или свободнее — в тонкой настройке: «С нуля: поле H» "
-                  "или «Разрядка».",
+    "from_zero": ("The font has no spacing of its own, so it was spaced from scratch. White beside H: %s thousandths "
+                  "of the em (%s). Tighter or looser: Fine-tuning → “From zero: H side” or “Looseness”.",
                   "The font has no spacing of its own, so it was spaced from scratch. White beside H: %s "
                   "thousandths of the em (%s). Tighter or looser: Fine-tuning → “From zero: H side” or "
                   "“Looseness”."),
-    "side_guessed": ("угадано по форме; точнее — если расставить на глаз n и o и запустить снова",
+    "side_guessed": ("guessed from the shapes; for more accuracy, space n and o by eye and run again",
                      "guessed from the shapes; for more accuracy, space n and o by eye and run again"),
-    "side_set": ("задано числом", "set as a number"),
-    "side_hand": ("по буквам, расставленным вручную: %s", "from the letters spaced by hand: %s"),
-    "side_carried": ("; у остальных мастеров — с той же поправкой", "; the other masters follow with the same correction"),
-    "reset": ("Сбросить настройки", "Reset settings"),
-    # ── справа ──
-    "tab_settings": ("Настройки", "Settings"),
-    "tab_summary": ("Итог", "Summary"),
-    "to_panel": ("Панелью", "As panel"),
-    "to_window": ("Окном", "As window"),
-    "to_panel_tip": ("Узкой панелью у края окна FontLab. Можно и перетащить окно за шапку к краю окна шрифта, "
-                     "панелей FontLab или экрана — оно прилипнет и станет панелью.",
+    "side_set": ("set as a number", "set as a number"),
+    "side_hand": ("from the letters spaced by hand: %s", "from the letters spaced by hand: %s"),
+    "side_carried": ("; the other masters follow with the same correction", "; the other masters follow with the same correction"),
+    "reset": ("Reset settings", "Reset settings"),
+    # ── right ──
+    "tab_settings": ("Settings", "Settings"),
+    "tab_summary": ("Summary", "Summary"),
+    "to_panel": ("As panel", "As panel"),
+    "to_window": ("As window", "As window"),
+    "to_panel_tip": ("A narrow panel at the edge of the FontLab window. You can also drag the window by its title bar "
+                     "to the edge of the font window, FontLab's panels or the screen — it snaps and becomes a panel.",
                      "A narrow panel at the edge of the FontLab window. You can also drag the window by its "
                      "title bar to the edge of the font window, FontLab's panels or the screen — it snaps "
                      "and becomes a panel."),
-    "to_window_tip": ("Широким окном. Можно и оттащить панель за шапку от края — она станет окном.",
+    "to_window_tip": ("A wide window. You can also drag the panel away from the edge by its title bar.",
                       "A wide window. You can also drag the panel away from the edge by its title bar."),
-    "tab_preview": ("Строка", "Preview"),
-    "tab_edits": ("Правки", "Edits"),
-    "empty": ("<h2>Как это работает</h2><ol>"
-              "<li>Слева выберите, что считать и для каких знаков.</li>"
-              "<li><b>Посчитать</b> — расчёт; шрифт не меняется.</li>"
-              "<li>Проверьте итог, строку «было / станет» и правки: лишнее можно снять галочкой.</li>"
-              "<li><b>Применить</b> — запись в шрифт, на всех выбранных мастерах.</li>"
-              "<li><b>Вернуть как было</b> — откат записи, пока окно открыто.</li></ol>"
-              "<p>Окно можно не закрывать: выделяйте знаки в окне шрифта и считайте заново.</p>",
+    "tab_preview": ("Preview", "Preview"),
+    "tab_edits": ("Edits", "Edits"),
+    "empty": ("<h2>How it works</h2><ol><li>On the left, choose what to calculate and for which "
+              "glyphs.</li><li><b>Calculate</b> — the font is not touched.</li><li>Check the summary, the before/after "
+              "preview and the edits: untick what you don't want.</li><li><b>Apply</b> — writes to the font, on every "
+              "chosen master.</li><li><b>Revert</b> — undoes the write while the window is open.</li></ol><p>You can "
+              "keep the window open: select glyphs in the font window and calculate again.</p>",
               "<h2>How it works</h2><ol>"
               "<li>On the left, choose what to calculate and for which glyphs.</li>"
               "<li><b>Calculate</b> — the font is not touched.</li>"
@@ -232,159 +227,157 @@ _TEXT = {
               "<li><b>Apply</b> — writes to the font, on every chosen master.</li>"
               "<li><b>Revert</b> — undoes the write while the window is open.</li></ol>"
               "<p>You can keep the window open: select glyphs in the font window and calculate again.</p>"),
-    "what_changes": ("Что изменится", "What changes"),
-    "spacing": ("Апроши", "Spacing"),
-    "space": ("Пробел", "Word space"),
-    "kerning": ("Кернинг", "Kerning"),
-    "not_calc": ("не считались", "not calculated"),
-    "spacing_cap": ("знаков с новыми полями из %d", "glyphs with new sidebearings of %d"),
-    "spacing_none": ("все поля в правиле", "all sidebearings fit the rule"),
-    "space_cap": ("единиц, %s", "units, %s"),
-    "space_none": ("в правиле — без изменений", "fits the rule — unchanged"),
-    "kern_pairs": ("пар", "pairs"),
-    "kern_whole": ("заменить целиком", "replace entirely"),
-    "kern_whole_n": ("классов %d + %d · пар классов %s · пар знаков %s",
+    "what_changes": ("What changes", "What changes"),
+    "spacing": ("Spacing", "Spacing"),
+    "space": ("Word space", "Word space"),
+    "kerning": ("Kerning", "Kerning"),
+    "not_calc": ("not calculated", "not calculated"),
+    "spacing_cap": ("glyphs with new sidebearings of %d", "glyphs with new sidebearings of %d"),
+    "spacing_none": ("all sidebearings fit the rule", "all sidebearings fit the rule"),
+    "space_cap": ("units, %s", "units, %s"),
+    "space_none": ("fits the rule — unchanged", "fits the rule — unchanged"),
+    "kern_pairs": ("pairs", "pairs"),
+    "kern_whole": ("replace entirely", "replace entirely"),
+    "kern_whole_n": ("classes %d + %d · class pairs %s · glyph pairs %s",
                      "classes %d + %d · class pairs %s · glyph pairs %s"),
-    "kern_missing": ("дописать: %s пар знаков, которых в шрифте нет",
+    "kern_missing": ("add: %s glyph pairs the font doesn't have",
                      "add: %s glyph pairs the font doesn't have"),
-    "kern_selected": ("заменить у выделенных: %s пар знаков", "replace for selected: %s glyph pairs"),
-    "kern_size": ("≈ %s КБ на мастер в файле", "≈ %s KB per master in the file"),
-    "notes": ("Обратите внимание", "Please note"),
-    "protected": ("Поля не трогаются у %s.", "Sidebearings are kept for %s."),
-    "pr_formula": ("%d с формулами метрик", "%d with metrics formulas"),
-    "pr_mark": ("%d с меткой", "%d with a mark"),
-    "kept_kern": ("Кернинг не тронут у %s знаков с меткой и их диакритики: прежних пар сохранено %s.",
+    "kern_selected": ("replace for selected: %s glyph pairs", "replace for selected: %s glyph pairs"),
+    "kern_size": ("≈ %s KB per master in the file", "≈ %s KB per master in the file"),
+    "notes": ("Please note", "Please note"),
+    "protected": ("Sidebearings are kept for %s.", "Sidebearings are kept for %s."),
+    "pr_formula": ("%d with metrics formulas", "%d with metrics formulas"),
+    "pr_mark": ("%d with a mark", "%d with a mark"),
+    "kept_kern": ("Kerning is kept for %s glyphs with a mark and their accented forms: %s old pairs kept.",
                   "Kerning is kept for %s glyphs with a mark and their accented forms: %s old pairs kept."),
-    "pr_selection": ("%d не выделенных", "%d not selected"),
-    "pr_rejected": ("%d снятых вами", "%d you unticked"),
-    "truncated": ("В предел не влезло пар знаков: %s (самые слабые). Предел — в «Тонкой настройке».",
+    "pr_selection": ("%d not selected", "%d not selected"),
+    "pr_rejected": ("%d you unticked", "%d you unticked"),
+    "truncated": ("Glyph pairs over the limit: %s (the weakest). The limit is in Fine-tuning.",
                   "Glyph pairs over the limit: %s (the weakest). The limit is in Fine-tuning."),
-    "kern_feature_will": ("В тексте фич шрифта (панель Features) есть фича kern с прежним кернингом — "
-                          "FontLab выгружает её вместо кернинга. «Применить» её снимет "
-                          "(«Вернуть как было» вернёт).",
+    "kern_feature_will": ("The font's feature code (Features panel) has a kern feature with the old kerning — FontLab "
+                          "exports it instead of the kerning. Apply removes it (Revert brings it back).",
                           "The font's feature code (Features panel) has a kern feature with the old "
                           "kerning — FontLab exports it instead of the kerning. Apply removes it "
                           "(Revert brings it back)."),
-    "subset": ("Кернинг пишется на %d мастера из %d: классы у них будут свои, не как у остальных. "
-               "Для вариативного шрифта надёжнее считать все мастера сразу.",
+    "subset": ("Kerning is written to %d of %d masters: their classes will differ from the others. For a variable "
+               "font, calculating all masters at once is safer.",
                "Kerning is written to %d of %d masters: their classes will differ from the others. "
                "For a variable font, calculating all masters at once is safer."),
-    "collisions": ("В числах цифры наезжают друг на друга через запятую, точку или двоеточие: %s "
-                   "(сочетаний: %d). Исправит «Тонкая настройка» → «Цифры с , . :» → «без столкновений».",
+    "collisions": ("In numbers the figures run into each other across a comma, period or colon: %s (%d combinations). "
+                   "Fix: Fine-tuning → “Figures with , . :” → “no collisions”.",
                    "In numbers the figures run into each other across a comma, period or colon: %s "
                    "(%d combinations). Fix: Fine-tuning → “Figures with , . :” → “no collisions”."),
-    "tip_save": ("Откат работает, пока окно открыто; надёжнее — сохранить шрифт перед применением.",
+    "tip_save": ("Revert works while the window is open; saving the font before applying is safer.",
                  "Revert works while the window is open; saving the font before applying is safer."),
-    "control": ("Контрольные пары", "Control pairs"),
-    "biggest": ("Крупнейшие правки полей", "Largest sidebearing changes"),
-    "changes": ("Крупнейшие изменения пар", "Largest pair changes"),
-    "glyph": ("Знак", "Glyph"),
-    "master": ("Мастер", "Master"),
-    "lsb": ("Левое", "Left"),
-    "rsb": ("Правое", "Right"),
-    "width": ("Ширина", "Width"),
-    "pair": ("Пара", "Pair"),
-    "before": ("Было", "Before"),
-    "after": ("Станет", "After"),
-    "now": ("Сейчас", "Now"),
-    "applied_banner": ("✓ Записано в шрифт: знаков %d, пар классов %s, пар знаков %s. Сверка: %s.",
+    "control": ("Control pairs", "Control pairs"),
+    "biggest": ("Largest sidebearing changes", "Largest sidebearing changes"),
+    "changes": ("Largest pair changes", "Largest pair changes"),
+    "glyph": ("Glyph", "Glyph"),
+    "master": ("Master", "Master"),
+    "lsb": ("Left", "Left"),
+    "rsb": ("Right", "Right"),
+    "width": ("Width", "Width"),
+    "pair": ("Pair", "Pair"),
+    "before": ("Before", "Before"),
+    "after": ("After", "After"),
+    "now": ("Now", "Now"),
+    "applied_banner": ("✓ Written to the font: glyphs %d, class pairs %s, glyph pairs %s. Check: %s.",
                        "✓ Written to the font: glyphs %d, class pairs %s, glyph pairs %s. Check: %s."),
-    "reverted_banner": ("↺ Возвращено как было. Итог ниже снова можно применить.",
+    "reverted_banner": ("↺ Reverted. The result below can be applied again.",
                         "↺ Reverted. The result below can be applied again."),
-    "cancel": ("Отмена", "Cancel"),
-    # строка
-    "preview_empty": ("Нажмите «Посчитать» — здесь будет строка «как сейчас / как станет».",
+    "cancel": ("Cancel", "Cancel"),
+    # preview
+    "preview_empty": ("Press Calculate — the before/after line will appear here.",
                       "Press Calculate — the before/after line will appear here."),
-    "preview_kern": ("с кернингом", "with kerning"),
-    "preview_hint": ("Сверху — как сейчас, снизу — как станет; синим — знаки с новыми полями. "
-                     "«/имя» — знак по имени: /A/V/period.",
+    "preview_kern": ("with kerning", "with kerning"),
+    "preview_hint": ("Top — now, bottom — after; blue — glyphs with new sidebearings. “/name” — a glyph by name: "
+                     "/A/V/period.",
                      "Top — now, bottom — after; blue — glyphs with new sidebearings. "
                      "“/name” — a glyph by name: /A/V/period."),
-    # правки
-    "search": ("Найти знак: символ или имя", "Find a glyph: character or name"),
-    "edits_glyphs": ("Поля знаков: %d", "Sidebearings: %d"),
-    "edits_pairs_top": ("Пары кернинга: %d крупнейших изменений", "Kerning pairs: %d largest changes"),
-    "edits_pairs_glyph": ("Пары кернинга с «%s»: %d", "Kerning pairs with “%s”: %d"),
-    "edits_pairs_none": ("Знак «%s» не найден", "Glyph “%s” not found"),
-    "edits_hint": ("Снятая галочкой пара останется как в шрифте. Снятый знак не правится — "
-                   "нажмите «Посчитать», чтобы учесть (кернинг пересчитается под его поля).",
+    # edits
+    "search": ("Find a glyph: character or name", "Find a glyph: character or name"),
+    "edits_glyphs": ("Sidebearings: %d", "Sidebearings: %d"),
+    "edits_pairs_top": ("Kerning pairs: %d largest changes", "Kerning pairs: %d largest changes"),
+    "edits_pairs_glyph": ("Kerning pairs with “%s”: %d", "Kerning pairs with “%s”: %d"),
+    "edits_pairs_none": ("Glyph “%s” not found", "Glyph “%s” not found"),
+    "edits_hint": ("An unticked pair stays as in the font. An unticked glyph is not respaced — press Calculate to take "
+                   "it into account (kerning is re-measured).",
                    "An unticked pair stays as in the font. An unticked glyph is not respaced — "
                    "press Calculate to take it into account (kerning is re-measured)."),
-    "kept": ("как есть", "kept"),
-    "counting_pairs": ("считаю пары мастера…", "finding the master's pairs…"),
-    # кнопки и ход
-    "calc": ("Посчитать", "Calculate"),
-    "stop": ("Стоп", "Stop"),
-    "apply": ("Применить", "Apply"),
-    "revert": ("Вернуть как было", "Revert"),
-    "save": ("Сохранить отчёт…", "Save report…"),
-    "close": ("Закрыть", "Close"),
-    "ready": ("Выберите, что считать, и нажмите «Посчитать». Шрифт не изменится до «Применить».",
+    "kept": ("kept", "kept"),
+    "counting_pairs": ("finding the master's pairs…", "finding the master's pairs…"),
+    # buttons and progress
+    "calc": ("Calculate", "Calculate"),
+    "stop": ("Stop", "Stop"),
+    "apply": ("Apply", "Apply"),
+    "revert": ("Revert", "Revert"),
+    "save": ("Save report…", "Save report…"),
+    "close": ("Close", "Close"),
+    "ready": ("Choose what to calculate and press Calculate. The font is not touched until Apply.",
               "Choose what to calculate and press Calculate. The font is not touched until Apply."),
-    "progress": ("Считаю…", "Calculating…"),
-    "stopped": ("Остановлено. Шрифт не менялся.", "Stopped. The font was not changed."),
-    "stopped_kept": ("Остановлено. Шрифт не менялся; итог прошлого расчёта остаётся в силе.",
+    "progress": ("Calculating…", "Calculating…"),
+    "stopped": ("Stopped. The font was not changed.", "Stopped. The font was not changed."),
+    "stopped_kept": ("Stopped. The font was not changed; the previous result still stands.",
                      "Stopped. The font was not changed; the previous result still stands."),
-    "nothing": ("Ничего не выбрано: отметьте апроши, пробел или кернинг.",
+    "nothing": ("Nothing chosen: tick spacing, word space or kerning.",
                 "Nothing chosen: tick spacing, word space or kerning."),
-    "no_masters": ("Не выбран ни один мастер.", "No master chosen."),
-    "sel_unknown": ("Не удалось узнать выделение в окне шрифта.", "Could not read the font window selection."),
-    "sel_empty": ("В окне шрифта ничего не выделено.", "Nothing is selected in the font window."),
-    "done_calc": ("Посчитано за %.0f с. Проверьте итог и нажмите «Применить».",
+    "no_masters": ("No master chosen.", "No master chosen."),
+    "sel_unknown": ("Could not read the font window selection.", "Could not read the font window selection."),
+    "sel_empty": ("Nothing is selected in the font window.", "Nothing is selected in the font window."),
+    "done_calc": ("Calculated in %.0f s. Check the summary and press Apply.",
                   "Calculated in %.0f s. Check the summary and press Apply."),
-    "stale": ("Настройки изменились — нажмите «Посчитать», чтобы обновить итог.",
+    "stale": ("Settings changed — press Calculate to update the result.",
               "Settings changed — press Calculate to update the result."),
-    "stale_glyphs": ("Снятые знаки учтутся после «Посчитать».", "Unticked glyphs take effect after Calculate."),
-    "font_changed": ("Шрифт изменился после расчёта — посчитайте заново.",
+    "stale_glyphs": ("Unticked glyphs take effect after Calculate.", "Unticked glyphs take effect after Calculate."),
+    "font_changed": ("The font changed after the calculation — calculate again.",
                      "The font changed after the calculation — calculate again."),
-    "applying": ("Записываю…", "Writing…"),
-    "done_apply": ("Записано: знаков %d, пар классов %s, пар знаков %s. Сверка: %s.",
+    "applying": ("Writing…", "Writing…"),
+    "done_apply": ("Written: glyphs %d, class pairs %s, glyph pairs %s. Check: %s.",
                    "Written: glyphs %d, class pairs %s, glyph pairs %s. Check: %s."),
-    "check_ok": ("всё сходится", "all matches"),
-    "check_bad": ("расхождений %d — первые: %s", "%d differences — first: %s"),
-    "panels": ("Панели Kerning, Classes и Features сами не обновляются — закройте и откройте их.",
+    "check_ok": ("all matches", "all matches"),
+    "check_bad": ("%d differences — first: %s", "%d differences — first: %s"),
+    "panels": ("The Kerning, Classes and Features panels don't refresh by themselves — reopen them.",
                "The Kerning, Classes and Features panels don't refresh by themselves — reopen them."),
-    "revert_q": ("Вернуть шрифт к состоянию до последней записи? Правки кернинга, сделанные после "
-                 "неё вручную, пропадут.", "Revert the font to its state before the last write? "
+    "revert_q": ("Revert the font to its state before the last write? Kerning edits made by hand after it will be lost.", "Revert the font to its state before the last write? "
                  "Kerning edits made by hand after it will be lost."),
-    "reverting": ("Возвращаю…", "Reverting…"),
-    "done_revert": ("Возвращено как было. Сверка: %s.", "Reverted. Check: %s."),
-    "lost_zero": (" Пары с классом и нулём (%d) FontLab не хранит — они не вернулись.",
+    "reverting": ("Reverting…", "Reverting…"),
+    "done_revert": ("Reverted. Check: %s.", "Reverted. Check: %s."),
+    "lost_zero": (" Class pairs with zero (%d) are not kept by FontLab — they were not restored.",
                   " Class pairs with zero (%d) are not kept by FontLab — they were not restored."),
-    "save_title": ("Папка для отчёта", "Folder for the report"),
-    "saved": ("Сохранено файлов: %d — в «%s».", "Saved %d files to “%s”."),
-    "error": ("Ошибка", "Error"),
-    "report_bug": ("Сообщить об ошибке", "Report a bug"),
-    "report_bug_tip": ("Скопировать адрес автора: %s", "Copy the author's address: %s"),
-    "email_copied": ("Адрес %s скопирован.\n\nНапишите, что случилось: какой шрифт (если можно — приложите "
-                     "его), что нажимали и что увидели. Снимок окна очень помогает.",
+    "save_title": ("Folder for the report", "Folder for the report"),
+    "saved": ("Saved %d files to “%s”.", "Saved %d files to “%s”."),
+    "error": ("Error", "Error"),
+    "report_bug": ("Report a bug", "Report a bug"),
+    "report_bug_tip": ("Copy the author's address: %s", "Copy the author's address: %s"),
+    "email_copied": ("The address %s is copied.\n\nPlease describe what happened: which font (attach it if you can), "
+                     "what you pressed and what you saw. A screenshot helps a lot.",
                      "The address %s is copied.\n\nPlease describe what happened: which font (attach it if you "
                      "can), what you pressed and what you saw. A screenshot helps a lot."),
-    "site_tip": ("Сайт автора: %s", "The author's site: %s"),
-    "free": ("Бесплатно и с открытым кодом ·", "Free and open source ·"),
-    "support": ("Поддержать автора ♥", "Support the author ♥"),
-    "support_tip": ("Сценарий бесплатный и таким останется. Поддержка — по желанию: она помогает находить "
-                    "время на исправления и новые возможности.",
+    "site_tip": ("The author's site: %s", "The author's site: %s"),
+    "free": ("Free and open source ·", "Free and open source ·"),
+    "support": ("Support the author ♥", "Support the author ♥"),
+    "support_tip": ("The script is free and will stay free. Support is voluntary: it helps to find time for fixes and "
+                    "new features.",
                     "The script is free and will stay free. Support is voluntary: it helps to find time for "
                     "fixes and new features."),
-    "support_after": ("Если сценарий сэкономил вам время, автора можно поддержать — по желанию.",
+    "support_after": ("If the script saved you time, you can support the author — if you wish.",
                       "If the script saved you time, you can support the author — if you wish."),
-    "diff_width": ("%s/%s: ширина %d вместо %d", "%s/%s: width %d instead of %d"),
-    "diff_shift": ("%s/%s: рисунок сдвинут на %.2f вместо %d", "%s/%s: outline moved by %.2f instead of %d"),
-    "diff_kern": ("%s %s/%s: кернинг %s вместо %s", "%s %s/%s: kerning %s instead of %s"),
-    "diff_offset": ("%s/%s: рисунок на %.2f в стороне", "%s/%s: outline off by %.2f"),
-    "diff_pairs": ("%s: пар кернинга не сходится %d", "%s: %d kerning pairs differ"),
-    "diff_classes": ("%s: классы кернинга не те", "%s: kerning classes differ"),
-    "choosing_pairs": ("кернинг: подбираю пары", "kerning: choosing pairs"),
+    "diff_width": ("%s/%s: width %d instead of %d", "%s/%s: width %d instead of %d"),
+    "diff_shift": ("%s/%s: outline moved by %.2f instead of %d", "%s/%s: outline moved by %.2f instead of %d"),
+    "diff_kern": ("%s %s/%s: kerning %s instead of %s", "%s %s/%s: kerning %s instead of %s"),
+    "diff_offset": ("%s/%s: outline off by %.2f", "%s/%s: outline off by %.2f"),
+    "diff_pairs": ("%s: %d kerning pairs differ", "%s: %d kerning pairs differ"),
+    "diff_classes": ("%s: kerning classes differ", "%s: kerning classes differ"),
+    "choosing_pairs": ("kerning: choosing pairs", "kerning: choosing pairs"),
 }
 
-# Окно по-немецки: отдельный словарь, чтобы пары _TEXT шли в веб-версию как есть
+# Window in German: a separate dictionary so _TEXT pairs go to the web version as is
 _TEXT_DE = {
     "title": "Autokerner",
     "masters_n": "Master: %d",
     "glyphs_n": "Glyphen: %d",
     "no_font": "Öffnen Sie eine Schrift in FontLab und starten Sie das Skript erneut.",
-    # ── слева: что сделать ──
+    # ── left: what to do ──
     "sec_what": "Was ändern",
     "do_spacing": "Zurichtung – Vor- und Nachbreiten",
     "do_spacing_tip": "Vor- und Nachbreite jeder Glyphe nach der Weißfläche, auf allen Mastern. "
@@ -498,7 +491,7 @@ _TEXT_DE = {
     "side_hand": "nach den von Hand zugerichteten Buchstaben: %s",
     "side_carried": "; die übrigen Master folgen mit derselben Korrektur",
     "reset": "Einstellungen zurücksetzen",
-    # ── справа ──
+    # ── right ──
     "tab_settings": "Einstellungen",
     "tab_summary": "Übersicht",
     "to_panel": "Als Panel",
@@ -567,12 +560,12 @@ _TEXT_DE = {
     "applied_banner": "✓ In die Schrift geschrieben: Glyphen %d, Klassenpaare %s, Glyphenpaare %s. Prüfung: %s.",
     "reverted_banner": "↺ Rückgängig gemacht. Das Ergebnis unten kann erneut angewendet werden.",
     "cancel": "Abbrechen",
-    # строка
+    # preview
     "preview_empty": "Klicken Sie auf „Berechnen“ – hier erscheint die Zeile „jetzt / nachher“.",
     "preview_kern": "mit Kerning",
     "preview_hint": "Oben – jetzt, unten – nachher; blau – Glyphen mit neuen Vor- und Nachbreiten. "
                     "„/name“ – eine Glyphe nach Namen: /A/V/period.",
-    # правки
+    # edits
     "search": "Glyphe suchen: Zeichen oder Name",
     "edits_glyphs": "Vor- und Nachbreiten: %d",
     "edits_pairs_top": "Kerningpaare: %d größte Änderungen",
@@ -583,7 +576,7 @@ _TEXT_DE = {
                   "gemessen).",
     "kept": "unverändert",
     "counting_pairs": "Paare des Masters werden gesucht…",
-    # кнопки и ход
+    # buttons and progress
     "calc": "Berechnen",
     "stop": "Stopp",
     "apply": "Anwenden",
@@ -637,7 +630,7 @@ _TEXT_DE = {
     "choosing_pairs": "Kerning: Paare werden ausgewählt",
 }
 
-# Наборы правила по-немецки: (название, пояснение)
+# Rule presets in German: (name, description)
 _PRESET_DE = {
     "default": ("Text – Standardregel", "Für Fließtext und die meisten Schriften."),
     "display": ("Display – enger, stärkeres Kerning",
@@ -652,9 +645,9 @@ _LANGS = ("ru", "en", "de")
 
 
 def _lang():
-    """Язык окна — по языку интерфейса системы: русский — по-русски,
-    немецкий — по-немецки, любой другой — по-английски.
-    AUTOKERNER_LANG=ru|en|de — для проверки"""
+    """Window language — by the system interface language: Russian — in Russian,
+    German — in German, any other — in English.
+    AUTOKERNER_LANG=ru|en|de — for testing"""
     свой = os.environ.get("AUTOKERNER_LANG", "").lower()
     if свой in _LANGS:
         return _LANGS.index(свой)
@@ -686,57 +679,57 @@ def preset_note(key):
 
 
 def support_url():
-    """Страница скрипта с кнопкой «Поддержать» — на языке окна (немецкой
-    страницы у сайта нет — английская)"""
+    """Script page with the Support button — in the window's language (the site
+    has no German page — English)"""
     return SUPPORT_URL + ("" if LANG == 0 else "?lang=en")
 
 
-# Сообщения о ходе и ошибки идут из расчёта и моста по-русски; окно на
-# английском и немецком переводит их здесь
+# Progress messages and errors come from the calculation and bridge in Russian; the window in
+# English and German translates them here
 _TR_EN = [(re.compile(шаблон), замена) for шаблон, замена in (
-    (r"^читаю мастер (\d+) из (\d+): знак (\d+) из (\d+)$", r"reading master \1 of \2: glyph \3 of \4"),
-    (r"^апроши: мастер (\d+) из (\d+)$", r"spacing: master \1 of \2"),
-    (r"^кернинг: мастер (\d+) из (\d+), знак (\d+) из (\d+)$", r"kerning: master \1 of \2, glyph \3 of \4"),
-    (r"^кернинг: мастер (\d+) из (\d+)$", r"kerning: master \1 of \2"),
-    (r"^кернинг: классы на все мастера$", r"kerning: classes for all masters"),
-    (r"^кернинг: классы, точность ([\d.]+) — знак (\d+) из (\d+)$",
+    (r"^reading master (\d+) of (\d+): glyph (\d+) of (\d+)$", r"reading master \1 of \2: glyph \3 of \4"),
+    (r"^spacing: master (\d+) of (\d+)$", r"spacing: master \1 of \2"),
+    (r"^kerning: master (\d+) of (\d+), glyph (\d+) of (\d+)$", r"kerning: master \1 of \2, glyph \3 of \4"),
+    (r"^kerning: master (\d+) of (\d+)$", r"kerning: master \1 of \2"),
+    (r"^kerning: classes for all masters$", r"kerning: classes for all masters"),
+    (r"^kerning: classes, precision ([\d.]+) — glyph (\d+) of (\d+)$",
      r"kerning: classes, precision \1 — glyph \2 of \3"),
-    (r"^кернинг: пары знаков — знак (\d+) из (\d+)$", r"kerning: glyph pairs — glyph \1 of \2"),
-    (r"^кернинг: снимок прежнего$", r"kerning: saving the current kerning"),
-    (r"^кернинг: подбираю пары$", r"kerning: choosing pairs"),
-    (r"^кернинг: снимаю прежний$", r"kerning: removing the old kerning"),
-    (r"^возвращаю поля$", r"restoring sidebearings"),
-    (r"^возвращаю кернинг$", r"restoring kerning"),
-    (r"^Нет открытого шрифта$", r"No font is open"),
-    (r"^компоненты «(.+)» ссылаются по кругу$", r"components of “\1” refer to each other in a loop"),
-    (r"^знаки мастеров разошлись — кернинг по мастерам не сводится$",
+    (r"^kerning: glyph pairs — glyph (\d+) of (\d+)$", r"kerning: glyph pairs — glyph \1 of \2"),
+    (r"^kerning: saving the current kerning$", r"kerning: saving the current kerning"),
+    (r"^kerning: choosing pairs$", r"kerning: choosing pairs"),
+    (r"^kerning: removing the old kerning$", r"kerning: removing the old kerning"),
+    (r"^restoring sidebearings$", r"restoring sidebearings"),
+    (r"^restoring kerning$", r"restoring kerning"),
+    (r"^No font is open$", r"No font is open"),
+    (r"^components of “(.+)” refer to each other in a loop$", r"components of “\1” refer to each other in a loop"),
+    (r"^the masters have different glyph sets — kerning cannot be combined across them$",
      r"the masters have different glyph sets — kerning cannot be combined across them"),
 )]
 
 _TR_DE = [(re.compile(шаблон), замена) for шаблон, замена in (
-    (r"^читаю мастер (\d+) из (\d+): знак (\d+) из (\d+)$", r"Master \1 von \2 wird gelesen: Glyphe \3 von \4"),
-    (r"^апроши: мастер (\d+) из (\d+)$", r"Zurichtung: Master \1 von \2"),
-    (r"^кернинг: мастер (\d+) из (\d+), знак (\d+) из (\d+)$", r"Kerning: Master \1 von \2, Glyphe \3 von \4"),
-    (r"^кернинг: мастер (\d+) из (\d+)$", r"Kerning: Master \1 von \2"),
-    (r"^кернинг: классы на все мастера$", r"Kerning: Klassen für alle Master"),
-    (r"^кернинг: классы, точность ([\d.]+) — знак (\d+) из (\d+)$",
+    (r"^reading master (\d+) of (\d+): glyph (\d+) of (\d+)$", r"Master \1 von \2 wird gelesen: Glyphe \3 von \4"),
+    (r"^spacing: master (\d+) of (\d+)$", r"Zurichtung: Master \1 von \2"),
+    (r"^kerning: master (\d+) of (\d+), glyph (\d+) of (\d+)$", r"Kerning: Master \1 von \2, Glyphe \3 von \4"),
+    (r"^kerning: master (\d+) of (\d+)$", r"Kerning: Master \1 von \2"),
+    (r"^kerning: classes for all masters$", r"Kerning: Klassen für alle Master"),
+    (r"^kerning: classes, precision ([\d.]+) — glyph (\d+) of (\d+)$",
      r"Kerning: Klassen, Genauigkeit \1 – Glyphe \2 von \3"),
-    (r"^кернинг: пары знаков — знак (\d+) из (\d+)$", r"Kerning: Glyphenpaare – Glyphe \1 von \2"),
-    (r"^кернинг: снимок прежнего$", r"Kerning: bisheriges Kerning wird gesichert"),
-    (r"^кернинг: подбираю пары$", r"Kerning: Paare werden ausgewählt"),
-    (r"^кернинг: снимаю прежний$", r"Kerning: bisheriges Kerning wird entfernt"),
-    (r"^возвращаю поля$", r"Vor- und Nachbreiten werden wiederhergestellt"),
-    (r"^возвращаю кернинг$", r"Kerning wird wiederhergestellt"),
-    (r"^Нет открытого шрифта$", r"Keine Schrift geöffnet"),
-    (r"^компоненты «(.+)» ссылаются по кругу$", r"Die Komponenten von „\1“ verweisen im Kreis aufeinander"),
-    (r"^знаки мастеров разошлись — кернинг по мастерам не сводится$",
+    (r"^kerning: glyph pairs — glyph (\d+) of (\d+)$", r"Kerning: Glyphenpaare – Glyphe \1 von \2"),
+    (r"^kerning: saving the current kerning$", r"Kerning: bisheriges Kerning wird gesichert"),
+    (r"^kerning: choosing pairs$", r"Kerning: Paare werden ausgewählt"),
+    (r"^kerning: removing the old kerning$", r"Kerning: bisheriges Kerning wird entfernt"),
+    (r"^restoring sidebearings$", r"Vor- und Nachbreiten werden wiederhergestellt"),
+    (r"^restoring kerning$", r"Kerning wird wiederhergestellt"),
+    (r"^No font is open$", r"Keine Schrift geöffnet"),
+    (r"^components of “(.+)” refer to each other in a loop$", r"Die Komponenten von „\1“ verweisen im Kreis aufeinander"),
+    (r"^the masters have different glyph sets — kerning cannot be combined across them$",
      r"Die Master haben unterschiedliche Glyphensätze – das Kerning lässt sich nicht über alle Master "
      r"zusammenführen"),
 )]
 
 
 def _tr(текст):
-    """Сообщение расчёта на языке окна"""
+    """Calculation message in the window's language"""
     текст = str(текст)
     if LANG == 0:
         return текст
@@ -755,7 +748,7 @@ def _num(x):
 
 
 def _n(x):
-    """Число с разрядами: 12 000 / 12,000"""
+    """Number with digit grouping: 12 000 / 12,000"""
     текст = "{:,}".format(int(x))
     return текст if LANG == 1 else текст.replace(",", " ")
 
@@ -783,9 +776,9 @@ def _card(заголовок, крупно, *подписи):
 
 
 def report_html(report, info):
-    """Итог для вкладки «Итог»: сверху три карточки «что изменится»
-    (апроши, пробел, кернинг), под ними — что важно знать, ниже — таблицы
-    для тех, кто хочет подробностей"""
+    """Summary for the Summary tab: at the top three cards “what changes”
+    (spacing, word space, kerning), below them — what's important to know, lower — tables
+    for those who want details"""
     h = []
     if info.get("banner"):
         h.append("<p><b>%s</b></p><hr>" % info["banner"])
@@ -822,7 +815,7 @@ def report_html(report, info):
         else:
             карточки.append(_card(t("kerning"), _n(info["writes"]), t("kern_selected") % _n(info["writes"]),
                            размер))
-    # в широком окне карточки в ряд, в узкой панели — столбиком
+    # in a wide window cards in a row, in a narrow panel — stacked
     if info.get("narrow"):
         h.append("<table width='100%%' cellpadding=6>%s</table>" % "".join(
             "<tr>%s</tr>" % к for к in карточки))
@@ -835,7 +828,7 @@ def report_html(report, info):
         поля = " · ".join(("%s %s" % (имя, _n(round(поле)) if поле is not None else "—")
                            if len(info["from_zero"]) > 1 else (_n(round(поле)) if поле is not None else "—"))
                           for имя, поле, _откуда, _буквы in info["from_zero"])
-        # источник плотности — у опорного мастера (число или образцы), остальные несут его поправку
+        # density source — at the reference master (a number or samples), the rest carry its correction
         источники = [откуда for _имя, _поле, откуда, _буквы in info["from_zero"]]
         откуда = "set" if "set" in источники else "hand" if "hand" in источники else "guess"
         буквы = next((б for _имя, _поле, о, б in info["from_zero"] if о == "hand"), ())
@@ -882,9 +875,9 @@ def report_html(report, info):
 
 
 def check(source, result, before, masters, after):
-    """Сверка записанного обратным чтением: поля, пробел и каждая пара
-    знаков на каждом мастере против `after[w](л, п)`. Ответ — расхождения
-    текстом"""
+    """Check of what was written by reading back: sidebearings, space and every glyph
+    pair on every master against `after[w](l, r)`. The answer — discrepancies
+    as text"""
     после = source.read(masters=masters)
     плохо = []
     for w, (до, стало) in enumerate(zip(before, после)):
@@ -916,8 +909,8 @@ def check(source, result, before, masters, after):
 
 
 def check_restored(source, снимок, before, masters):
-    """Сверка после «Вернуть как было»: ширины и положение рисунка как до
-    записи, кернинг — те же пары и классы"""
+    """Check after Revert: widths and outline position as before
+    writing, kerning — the same pairs and classes"""
     после = source.read(masters=masters)
     плохо = []
     for до, стало in zip(before, после):
@@ -947,7 +940,7 @@ class _Stop(Exception):
     pass
 
 
-# Списки выбора: значение → подпись
+# Choice lists: value → label
 _PRECISION = [5, 10, 20, 30, 45]
 _LIMITS = [3000, 12000, 30000, 100000, 0]
 _ROUNDS = [1, 5, 10]
@@ -956,7 +949,7 @@ _RULE_FIELDS = ("looseness", "spacing_threshold", "word_gap", "space_edge", "ker
                 "kern_clearance", "kern_precision", "kern_limit", "kern_round", "kern_max_tight",
                 "kern_max_loose", "kern_figures")
 WINDOW, PANEL = "window", "panel"
-_SNAP = 24              # ближе этого к краю — окно прилипает и становится панелью
+_SNAP = 24              # closer than this to the edge — the window snaps and becomes a panel
 _PANEL_WIDTH = 400
 
 
@@ -980,8 +973,8 @@ class Window:
         self._top_pairs = {}
         self._after_masters = {}
         self._banner = None
-        # формат и места окна: широкое окно или узкая панель у края
-        # (`self.mode` — другое: как пишется кернинг)
+        # window format and position: wide window or narrow panel at the edge
+        # (`self.mode` — different: how kerning is written)
         self.form = WINDOW
         self._panel_width = self._int_setting("panel_width", _PANEL_WIDTH)
         self._window_geo = None
@@ -995,18 +988,18 @@ class Window:
         self.summary.setHtml(t("empty"))
         self._status(t("ready"))
         self._update_buttons()
-        # число выделенных в окне шрифта — живое, пока окно открыто
+        # number of selected in the font window — live while the window is open
         self.timer = QtCore.QTimer()
         self.timer.setInterval(1500)
         self.timer.connect("timeout()", self._tick)
         self.timer.start()
-        # прилипание к краям: следить, куда окно перетащили
+        # snapping to edges: track where the window was dragged
         self.geo_timer = QtCore.QTimer()
         self.geo_timer.setInterval(250)
         self.geo_timer.connect("timeout()", self._watch)
         self.geo_timer.start()
 
-    # ── настройки между запусками ──
+    # ── settings between runs ──
 
     def _setting(self, ключ, иначе):
         try:
@@ -1035,14 +1028,14 @@ class Window:
         except Exception:
             pass
 
-    # ── сборка окна ──
+    # ── window assembly ──
 
     def _build(self):
         QtCore, QtGui = self.QtCore, self.QtGui
         окно = self.window = QtGui.QDialog()
         окно.setWindowTitle("%s %s — %s" % (t("title"), __version__, self.source.name))
-        # плавает над окнами FontLab, как его панели: щелчок в окне шрифта
-        # (выделить знаки) не прячет его под главное окно
+        # floats above FontLab windows like its panels: clicking in the font window
+        # (selecting glyphs) doesn't hide it under the main window
         окно.setWindowFlags(окно.windowFlags() | QtCore.Qt.Tool)
         окно.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         try:
@@ -1052,8 +1045,8 @@ class Window:
             окно.resize(1100, 760)
         главный = QtGui.QVBoxLayout(окно)
 
-        # шапка: шрифт крупно, под ним — сколько мастеров и знаков; справа —
-        # формат: широкое окно или узкая панель у края
+        # title bar: font name large, below it — number of masters and glyphs; on the right —
+        # format: wide window or narrow panel at the edge
         знаков = len(list(self.source.font.glyphs))
         ряд = QtGui.QHBoxLayout()
         шапка = QtGui.QLabel("<span style='font-size:16pt; font-weight:600'>%s</span><br>"
@@ -1061,7 +1054,7 @@ class Window:
                                  _e(self.source.name), _e(t("masters_n") % len(self.source.master_names)),
                                  _e(t("glyphs_n") % знаков)))
         ряд.addWidget(шапка, 1)
-        # формат — значком без подписи (подпись — во всплывающей подсказке)
+        # format — icon without label (label in tooltip)
         self.btn_mode = self._button("", self._toggle_mode)
         self.btn_mode.setIconSize(QtCore.QSize(16, 16))
         ряд.addWidget(self.btn_mode, 0, QtCore.Qt.AlignTop)
@@ -1076,11 +1069,11 @@ class Window:
         self.main_split.setSizes([380, 800])
         главный.addWidget(self.main_split, 1)
 
-        # ход и кнопки
+        # progress and buttons
         self.status = QtGui.QLabel("")
         self.status.setWordWrap(True)
-        # всегда HTML: строки хода экранированы (_e), иначе в простом тексте
-        # видно «&#x27;» вместо апострофа
+        # always HTML: progress lines are escaped (_e), otherwise in plain text
+        # you'd see &#x27; instead of an apostrophe
         self.status.setTextFormat(QtCore.Qt.RichText)
         главный.addWidget(self.status)
         self.bar = QtGui.QProgressBar()
@@ -1099,7 +1092,7 @@ class Window:
         self.btn_stop.hide()
         главный.addLayout(self.button_grid)
 
-        # самое тихое — внизу: связь с автором и какая это версия
+        # the quietest — at the bottom: contact with the author and version
         низ = QtGui.QHBoxLayout()
         низ.setSpacing(2)
         низ.addWidget(self._link(self._icon("globe"), "", self._open_site,
@@ -1122,7 +1115,7 @@ class Window:
         return кнопка
 
     def _link(self, значок, текст, действие, подсказка=None):
-        """Тихая кнопка-ссылка: серый мелкий текст, значок, рука-указатель"""
+        """Quiet link button: gray small text, icon, pointer cursor"""
         QtCore, QtGui = self.QtCore, self.QtGui
         кнопка = QtGui.QPushButton(текст)
         кнопка.setFlat(True)
@@ -1140,7 +1133,7 @@ class Window:
         return кнопка
 
     def _icon(self, вид):
-        """Значок, нарисованный здесь же (без файлов): конверт, земной шар, панель или окно"""
+        """Icon drawn right here (no files): envelope, globe, panel or window"""
         QtCore, QtGui = self.QtCore, self.QtGui
         картинка = QtGui.QPixmap(28, 28)
         картинка.fill(QtGui.QColor(0, 0, 0, 0))
@@ -1154,11 +1147,11 @@ class Window:
             кисть.drawLine(QtCore.QPointF(4, 8), QtCore.QPointF(14, 15.5))
             кисть.drawLine(QtCore.QPointF(14, 15.5), QtCore.QPointF(24, 8))
         elif вид == "panel":
-            # окно с узкой колонкой справа — «сделать панелью»
+            # window with narrow column on the right — 'make panel'
             кисть.drawRoundedRect(QtCore.QRectF(3, 5, 22, 18), 2.5, 2.5)
             кисть.fillRect(QtCore.QRectF(17, 5, 8, 18), QtGui.QColor(140, 140, 140))
         elif вид == "window":
-            # широкое окно с шапкой — «сделать окном»
+            # wide window with title bar — 'make window'
             кисть.drawRoundedRect(QtCore.QRectF(3, 5, 22, 18), 2.5, 2.5)
             кисть.drawLine(QtCore.QPointF(3, 10), QtCore.QPointF(25, 10))
         else:
@@ -1188,7 +1181,7 @@ class Window:
         self._open_url(support_url())
 
     def _note(self, текст):
-        """Серая мелкая подпись в одну строку (для нижней строки окна)"""
+        """Gray small caption in one line (for the bottom line of the window)"""
         метка = self.QtGui.QLabel(текст)
         метка.setStyleSheet("color: gray; font-size: 11px;")
         return метка
@@ -1235,7 +1228,7 @@ class Window:
         лист = QtGui.QWidget()
         столбец = QtGui.QVBoxLayout(лист)
 
-        # 1. что сделать — главное решение
+        # 1. what to do — the main choice
         блок = QtGui.QGroupBox(t("sec_what"))
         с = QtGui.QVBoxLayout(блок)
         self.cb_spacing = self._check(t("do_spacing"), t("do_spacing_tip"))
@@ -1252,14 +1245,14 @@ class Window:
         р.addWidget(self.rb_replace)
         р.addWidget(self.rb_merge)
         self.mode_note = self._hint(t("mode_merge_note"))
-        # высота — под длинную подсказку: при смене режима блоки ниже не прыгают
+        # height — for a long tooltip: when switching modes the blocks below don't jump
         self.mode_note.setMinimumHeight(self.mode_note.sizeHint.height() + 4)
         self.mode_note.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
         р.addWidget(self.mode_note)
         с.addWidget(self.mode_box)
         столбец.addWidget(блок)
 
-        # 2. какие знаки
+        # 2. which glyphs
         блок = QtGui.QGroupBox(t("sec_where"))
         с = QtGui.QVBoxLayout(блок)
         self.rb_all = self._radio(t("glyphs_all"))
@@ -1273,8 +1266,8 @@ class Window:
             с.addWidget(галка)
         столбец.addWidget(блок)
 
-        # 3. мастера — только если их больше одного; флажки в две колонки
-        # (щелчок по имени тоже ставит флажок, в отличие от списка)
+        # 3. masters — only if there's more than one; checkboxes in two columns
+        # (clicking the name also checks the box, unlike a list)
         self.master_checks = []
         if len(self.source.master_names) > 1:
             блок = QtGui.QGroupBox(t("sec_masters"))
@@ -1286,7 +1279,7 @@ class Window:
                 self.master_checks.append(галка)
             столбец.addWidget(блок)
 
-        # 4. правило: набор сверху, тонкая настройка свёрнута
+        # 4. rule: preset at the top, fine-tuning collapsed
         блок = QtGui.QGroupBox(t("sec_rule"))
         с = QtGui.QVBoxLayout(блок)
         ряд = QtGui.QHBoxLayout()
@@ -1365,12 +1358,12 @@ class Window:
         QtCore, QtGui = self.QtCore, self.QtGui
         self.tabs = QtGui.QTabWidget()
 
-        # итог
+        # summary
         self.summary = QtGui.QTextBrowser()
         self.summary.setOpenExternalLinks(True)
         self.tabs.addTab(self.summary, t("tab_summary"))
 
-        # живая строка
+        # live preview
         лист = self.page_preview = QtGui.QWidget()
         с = QtGui.QVBoxLayout(лист)
         self.preview_grid = QtGui.QGridLayout()
@@ -1398,7 +1391,7 @@ class Window:
         с.addWidget(self._hint(t("preview_hint")))
         self.tabs.addTab(лист, t("tab_preview"))
 
-        # правки
+        # edits
         лист = self.page_edits = QtGui.QWidget()
         с = QtGui.QVBoxLayout(лист)
         ряд = QtGui.QHBoxLayout()
@@ -1450,7 +1443,7 @@ class Window:
         таблица.horizontalHeader().setStretchLastSection(True)
         return таблица
 
-    # ── настройки ⇄ окно ──
+    # ── settings ⇄ window ──
 
     def _fill(self, o):
         self.filling = True
@@ -1531,8 +1524,8 @@ class Window:
         return "custom"
 
     def _sync_enabled(self):
-        """Зависимые настройки гаснут вместе со своим главным пунктом;
-        подсказки под режимом и набором — по выбранному"""
+        """Dependent settings are disabled together with their main item;
+        tooltips under mode and preset — for the selected one"""
         апроши, пробел, кернинг = (self.cb_spacing.isChecked(), self.cb_space.isChecked(),
                                    self.cb_kerning.isChecked())
         self.mode_box.setEnabled(кернинг)
@@ -1584,8 +1577,8 @@ class Window:
         self.rb_sel.setText(t("glyphs_sel_n") % len(выбраны) if выбраны is not None else t("glyphs_sel"))
 
     def _tick(self):
-        """Раз в полторы секунды: число выделенных знаков и перенос строки
-        под новую ширину окна"""
+        """Every one and a half seconds: number of selected glyphs and line wrapping
+        for the new window width"""
         if not self.busy and self.window.isVisible():
             try:
                 self._update_selection()
@@ -1601,12 +1594,12 @@ class Window:
             self._status(t("stale"))
         self._update_buttons()
 
-    # ── окно и панель ──
+    # ── window and panel ──
 
     def _relayout(self, narrow):
-        """Раскладка под формат. В окне — настройки слева, итог справа,
-        кнопки в ряд; в узкой панели — всё одним столбцом: настройки
-        первой вкладкой, таблицы правок одна под другой, кнопки в два ряда"""
+        """Layout for the format. In the window — settings on the left, summary on the right,
+        buttons in a row; in the narrow panel — everything in one column: settings
+        as the first tab, edit tables one below the other, buttons in two rows"""
         QtCore = self.QtCore
         if narrow == self._narrow:
             return
@@ -1630,8 +1623,8 @@ class Window:
             (self.preview_text, 0, 0, 1, 1), (self.preview_master, 0, 1, 1, 1),
             (self.preview_size, 0, 2, 1, 1), (self.preview_kern, 0, 3, 1, 1)],
             [3] if narrow else [0])
-        # кнопка следующего шага — рядом с «Стоп»; в панели «Закрыть» не нужна:
-        # у панели крестик в шапке
+        # next step button — next to Stop; in the panel Close is not needed:
+        # the panel has a close button in the title bar
         self._grid(self.button_grid, [
             (self.btn_stop, 0, 0, 1, 1), (self.btn_calc, 0, 1, 1, 1), (self.btn_apply, 0, 2, 1, 1),
             (self.btn_save, 1, 1, 1, 1), (self.btn_revert, 1, 2, 1, 1)] if narrow else [
@@ -1665,9 +1658,9 @@ class Window:
         return max(0, self.window.frameGeometry.height() - self.window.geometry.height())
 
     def _edges(self):
-        """Края, к которым прилипает панель: (x, сторона, верх, высота).
-        Сторона «left» — панель встаёт справа от края, «right» — слева.
-        Края экрана, окон шрифта и колонок панелей FontLab"""
+        """Edges the panel snaps to: (x, side, top, height).
+        Side 'left' — panel goes to the right of the edge, 'right' — to the left.
+        Edges of the screen, font windows, and FontLab panel columns"""
         QtGui = self.QtGui
         края = []
         try:
@@ -1696,8 +1689,8 @@ class Window:
         return лучший[1:] if лучший else None
 
     def _default_dock(self):
-        """Куда встаёт панель по кнопке: слева от правой колонки панелей
-        FontLab, иначе у правого края окна шрифта, иначе у края экрана"""
+        """Where the panel goes by button: to the left of the right FontLab panel
+        column, otherwise at the right edge of the font window, otherwise at the screen edge"""
         QtGui = self.QtGui
         колонки, окна = [], []
         for w in QtGui.QApplication.topLevelWidgets():
@@ -1719,9 +1712,9 @@ class Window:
         return края[0] if края else None
 
     def _place(self, x, y, w, высота):
-        """Поставить окно: рамка — от (x, y), высота — вся, с шапкой.
-        Раскладка пересчитывается сперва: иначе Qt держит минимум прежней
-        (у широкого окна он больше, и панель выходила шире)"""
+        """Position the window: frame from (x, y), height — full, with title bar.
+        Layout is recalculated first: otherwise Qt keeps the minimum of the previous
+        (the wide window has a larger one, and the panel would come out wider)"""
         self._ignore_until = time.time() + 0.8
         try:
             self.window.layout().activate()
@@ -1738,9 +1731,9 @@ class Window:
         self._place(край if сторона == "left" else край - w, верх, w, высота)
 
     def _set_mode(self, mode, цель=None, с_места=False):
-        """Сменить формат. Панель встаёт к `цели` (по умолчанию — у правой
-        колонки FontLab); окно — на прежнее место или, если его оттащили
-        от края, туда, где отпустили"""
+        """Change format. Panel goes to `target` (by default — at the right
+        FontLab column); window — to the previous place or, if it was dragged
+        away from the edge, where it was released"""
         if mode == PANEL and self.form == WINDOW:
             self._window_geo = self._frame()
         x, y = self._frame()[:2]
@@ -1767,9 +1760,9 @@ class Window:
             self._set_mode(WINDOW if self.form == PANEL else PANEL)
 
     def _watch(self):
-        """Раз в четверть секунды: окно перетащили и отпустили? У края —
-        прилипнуть панелью; панель оттащили от края — снова окно.
-        Размер, изменённый руками, запоминается"""
+        """Every quarter second: was the window dragged and released? At the edge —
+        snap as panel; panel dragged away from the edge — back to window.
+        Size changed by hand is remembered"""
         try:
             if self.busy or not self.window.isVisible():
                 return
@@ -1782,8 +1775,8 @@ class Window:
                 return
             if not self._pending:
                 return
-            # отпустили — окно стоит три такта (¾ с). Кнопку мыши не спросить:
-            # после перетаскивания за шапку Qt считает её нажатой до щелчка
+            # released — window stands for three ticks (¾ s). Can't ask the mouse button:
+            # after dragging by the title bar Qt considers it pressed until a click
             self._stable += 1
             if self._stable < 3:
                 return
@@ -1807,8 +1800,8 @@ class Window:
             self.geo_timer.stop()
 
     def restore_place(self):
-        """После показа: прежний формат и место (если окно было — на экране).
-        Формат читается первым: смена места его перезаписывает"""
+        """After showing: previous format and place (if it was a window — on screen).
+        Format is read first: changing the place overwrites it"""
         формат = self._setting("mode", WINDOW)
         try:
             g = [int(v) for v in str(self._setting("window_geo", "")).split(",")]
@@ -1820,7 +1813,7 @@ class Window:
         if формат == PANEL:
             self._set_mode(PANEL)
 
-    # ── кнопки и ход ──
+    # ── buttons and progress ──
 
     def _status(self, текст):
         self.status.setText(текст)
@@ -1830,7 +1823,7 @@ class Window:
         свежий = есть and not self.stale and not self.applied and self.rejected_glyphs == self.calc_rejected
         self.btn_calc.setEnabled(not self.busy)
         self.btn_apply.setEnabled(not self.busy and свежий)
-        # следующий шаг выделен: до расчёта — «Посчитать», после — «Применить»
+        # next step is highlighted: before calculation — Calculate, after — Apply
         for кнопка, главная in ((self.btn_calc, not свежий), (self.btn_apply, свежий)):
             шрифт = кнопка.font
             шрифт.setBold(главная)
@@ -1863,7 +1856,7 @@ class Window:
         self.QtGui.QApplication.processEvents()
 
     def _quiet(self, текст):
-        """Ход записи: без «Стоп» — запись нельзя бросить на полпути"""
+        """Write progress: without Stop — writing cannot be interrupted midway"""
         self._status(_e(_tr(текст)))
         self.QtGui.QApplication.processEvents()
 
@@ -1880,7 +1873,7 @@ class Window:
         self._status("<b>%s:</b> %s" % (_e(t("error")), _e(_tr(ошибка))))
         traceback.print_exc()
 
-    # ── расчёт ──
+    # ── calculation ──
 
     def _calculate(self):
         if self.busy:
@@ -1910,7 +1903,7 @@ class Window:
             итог = run(мастера, options=o, fixed=fixed, progress=self._progress)
             self._progress(t("progress"))
             old = [OldKerning(*self.source.kerning_now(m)) for m in names]
-            # кернинг знаков с меткой (и их диакритики) остаётся прежним
+            # kerning of marked glyphs (and their accents) stays unchanged
             свои = kept_glyphs(мастера[0], self.source.marked_names()) if o.keep_marked else set()
             if свои and итог.kern is not None:
                 итог.kern = keep_pairs(итог.kern, свои, [g.name for g in мастера[0].glyphs], old)
@@ -1922,7 +1915,7 @@ class Window:
                 writes = pair_writes(итог.kern, [g.name for g in мастера[0].glyphs],
                                      {g.name: bool(g.codes) for g in мастера[0].glyphs},
                                      old, вид, o.kern_limit or None, only)
-            # итог готов — только теперь он заменяет прежний
+            # result is ready — only now it replaces the previous one
             self.result, self.masters, self.names, self.old = итог, мастера, names, old
             self.calc_options, self.only, self.mode, self.writes = o, only, вид, writes
             self.fingerprint_ = отпечаток
@@ -1967,7 +1960,7 @@ class Window:
 
     @staticmethod
     def _collisions(итог, мастер):
-        """Цифры, что сходятся через знак: (примеры «7,4», всего) или None"""
+        """Figures that meet through a sign: (examples “7,4”, total) or None"""
         if not итог.collisions:
             return None
 
@@ -1994,7 +1987,7 @@ class Window:
         self.summary.setHtml(self.summary_html)
 
     def _after(self, w, rejected=True):
-        """Число пары после записи на мастере w"""
+        """Pair value after writing on master w"""
         if self.result.kern is None:
             return self.old[w].value
         return kern_after(self.result.kern, self.old[w], w, self.mode, self.only,
@@ -2011,14 +2004,14 @@ class Window:
             m = self._after_masters[w] = мастер.with_metrics(правки, round_points=False)
         return m
 
-    # ── живая строка ──
+    # ── live preview ──
 
     def _on(self, страница):
         return self.tabs.currentIndex == self.tabs.indexOf(страница)
 
     def _tab_shown(self, сброс=False):
         if сброс and self._on(self.settings_area):
-            # в панели после расчёта — сразу к итогу
+            # in the panel after calculation — straight to the summary
             self.tabs.setCurrentIndex(self.tabs.indexOf(self.summary))
         if self._on(self.page_preview):
             self._draw_preview()
@@ -2045,7 +2038,7 @@ class Window:
                 elif вид == "qCurveTo":
                     вне, конец = к[1], к[2]
                     if конец is None:
-                        # контур из одних внеконтурных точек: начало — середина последней и первой
+                        # contour of only off-curve points: start — midpoint of last and first
                         конец = ((вне[-1][0] + вне[0][0]) / 2, (вне[-1][1] + вне[0][1]) / 2)
                         path.moveTo(P(конец))
                     for n, точка in enumerate(вне):
@@ -2056,9 +2049,9 @@ class Window:
                     path.closeSubpath()
 
     def _draw_preview(self):
-        """Строка «сейчас / станет»: текст переносится по словам под ширину
-        вкладки, и у каждого куска две строки — как сейчас и как станет,
-        одна под другой, чтобы сравнивать глазами"""
+        """Preview “now / will be”: text wraps by words to fit the tab width,
+        and each chunk has two lines — as now and as will be,
+        one under the other, to compare by eye"""
         if not self._on(self.page_preview):
             return
         QtCore, QtGui = self.QtCore, self.QtGui
@@ -2078,7 +2071,7 @@ class Window:
         self._preview_width = self.preview_area.viewport().width
         доступно = max(200, self._preview_width - поле_подписи - 2 * отступ - 8)
 
-        # слова — по пробелу; кусок растёт, пока обе строки влезают
+        # words — by space; chunk grows while both lines fit
         i = до.glyph(0x20)
         пробел = до.name(i) if i is not None else None
         слова, слово = [], []
@@ -2135,7 +2128,7 @@ class Window:
         self.preview_label.setText("")
         self.preview_label.setPixmap(картинка)
 
-    # ── правки ──
+    # ── edits ──
 
     def _find_glyph(self, запрос):
         m = self.masters[0]
@@ -2164,7 +2157,7 @@ class Window:
             таблица.setItem(r, c + 1, QtGui.QTableWidgetItem(текст))
 
     def _label(self, имя):
-        """Знак для таблицы: символ, если есть код, и имя"""
+        """Glyph for the table: character if there's a code, and name"""
         g = self.masters[0].glyphs[self.masters[0].by_name(имя)]
         код = g.codes[0] if g.codes else None
         if код is None or код <= 0x20 or 0x7F <= код < 0xA0 or код == 0xA0:
@@ -2172,7 +2165,7 @@ class Window:
         return "%s  %s" % (chr(код), имя)
 
     def _pair_label(self, л, п):
-        """Пара для таблицы: «To   T o» — символами, затем именами"""
+        """Pair for the table: “To   T o” — as characters, then names"""
         m = self.masters[0]
         символы = []
         for имя in (л, п):
@@ -2193,7 +2186,7 @@ class Window:
             было = м.advance(i)
             r = contours_rect(м.contours(i))
             if r is None:
-                # пустой знак (пробелы): полей нет, только ширина
+                # empty glyph (spaces): no sidebearings, only width
                 ряды.append((abs(ширина - было), имя, True, None, None, (было, ширина)))
                 continue
             лев, прав = irnd(r[0]), было - irnd(r[2])
@@ -2274,7 +2267,7 @@ class Window:
         else:
             self.rejected_pairs.add(ключ)
 
-    # ── запись, откат, сохранение ──
+    # ── writing, revert, saving ──
 
     def _apply(self):
         if self.busy or self.result is None or self.stale or self.applied:
@@ -2298,7 +2291,7 @@ class Window:
                                        сверка)
             self._status(_e(текст + " " + t("panels")))
             self.info["kern_feature"] = False
-            # после удачной записи — одна тихая строка о поддержке, без окон
+            # after a successful write — one quiet line about support, no windows
             self._show_summary(_e(t("applied_banner") % (
                 записано["glyphs"], _n(записано["cells"]), _n(записано["pairs"]), сверка))
                 + "<br><small><a href='%s'>%s</a></small>" % (_e(support_url()), _e(t("support_after"))))
@@ -2330,7 +2323,7 @@ class Window:
             if снимок.lost_zero_pairs:
                 текст += t("lost_zero") % снимок.lost_zero_pairs
             self._status(_e(текст + " " + t("panels")))
-            # итог расчёта относился к шрифту до записи — он снова верен
+            # calculation result referred to the font before writing — it's valid again
             if self.result is not None and self.masters is до:
                 self.applied = False
                 self.info["kern_feature"] = снимок.kern_feature is not None
@@ -2365,7 +2358,7 @@ def main():
     except Exception:
         QtGui.QMessageBox.information(None, t("title"), t("no_font"))
         return
-    # прежнее окно сценария — закрыть; новое держать, пока открыто
+    # previous script window — close; keep the new one while open
     прежнее = getattr(sys, "_autokerner_window", None)
     if прежнее is not None:
         try:

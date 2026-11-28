@@ -1,21 +1,21 @@
-"""Шрифт на одном мастере — то, что расчёту нужно знать о нём.
+"""Font on one master — what the calculation needs to know about it.
 
-Расчёт не знает, откуда пришёл шрифт: из файла (fontTools, `otf.py`) или
-из открытого в FontLab (`fontlab_bridge.py`). Оба наполняют одно и то же:
-знаки в порядке шрифта, коды, ширины, контуры (вызовами пера) и ссылки на
-компоненты.
+The calculation doesn't know where the font came from: from a file (fontTools, `otf.py`) or
+from one open in FontLab (`fontlab_bridge.py`). Both fill the same thing:
+glyphs in font order, codes, widths, contours (by pen calls) and references to
+components.
 """
 
 from .geometry import Contour, contours_rect, polygon_edges, polygons, round_contours, shift_contours
 
 
 class Glyph:
-    """Знак мастера.
+    """Master glyph.
 
-    `contours` — рисунок целиком, составные раскрыты (`Contour`);
-    `components` — имена знаков, из которых собран составной, по порядку;
-    у простого знака пусто. Составной не судится правилом апрошей: он едет
-    вместе с базой (как составные TrueType в исходной программе)."""
+    `contours` — the entire drawing, composites expanded (`Contour`);
+    `components` — names of glyphs the composite is built from, in order;
+    empty for a simple glyph. A composite is not judged by the spacing rule: it moves
+    with the base (like TrueType composites in the original program)."""
     __slots__ = ("name", "codes", "advance", "contours", "components", "_edges")
 
     def __init__(self, name, codes, advance, contours, components=()):
@@ -28,7 +28,7 @@ class Glyph:
 
     @property
     def edges(self):
-        """Рёбра ломаных рисунка — общие на все замеры знака"""
+        """Edges of the drawing's polylines — shared by all measurements of the glyph"""
         if self._edges is False:
             self._edges = polygon_edges(polygons(self.contours))
         return self._edges
@@ -39,14 +39,14 @@ class Glyph:
 
 
 class Master:
-    """Мастер шрифта: знаки в порядке шрифта и общие числа.
+    """Font master: glyphs in font order and shared numbers.
 
-    `x_height` и `cap_height` — объявленные высоты (OS/2 или поля мастера);
-    None — не заданы. `weight` — число, под которым мастер идёт в итоге
-    (вес OS/2 или номер мастера), `label` — имя мастера для отчёта.
-    `round_shifted` — правленый знак встаёт точками на целые (`with_metrics`).
-    `italic_angle` — угол наклона курсива в градусах, как в post.italicAngle
-    (отрицательный — наклон вправо); 0 — прямой."""
+    `x_height` and `cap_height` — declared heights (OS/2 or master fields);
+    None — not set. `weight` — the number under which the master goes in the result
+    (OS/2 weight or master number), `label` — master name for the report.
+    `round_shifted` — a changed glyph lands with points on integers (`with_metrics`).
+    `italic_angle` — italic slant angle in degrees, as in post.italicAngle
+    (negative — slant to the right); 0 — upright."""
 
     def __init__(self, upm, glyphs, x_height=None, cap_height=None, label="", weight=0.0,
                  round_shifted=True, italic_angle=0.0):
@@ -61,7 +61,7 @@ class Master:
         self.index = {}
         for i, g in enumerate(self.glyphs):
             self.index.setdefault(g.name, i)
-        # код → номер знака; код у двух знаков — за первым, как в cmap
+        # code → glyph number; code at two glyphs — goes to the first, as in cmap
         self.cmap = {}
         for i, g in enumerate(self.glyphs):
             for код in g.codes:
@@ -76,7 +76,7 @@ class Master:
         return len(self.glyphs)
 
     def glyph(self, code):
-        """Номер знака по коду; None — нет"""
+        """Glyph number by code; None — none"""
         return self.cmap.get(code)
 
     def name(self, i):
@@ -92,7 +92,7 @@ class Master:
         return self.glyphs[i].advance
 
     def component_bases(self, i):
-        """Номера знаков-компонентов составного; пусто — простой"""
+        """Numbers of component glyphs of a composite; empty — simple"""
         вышло = []
         for имя in self.glyphs[i].components:
             j = self.index.get(имя)
@@ -101,17 +101,17 @@ class Master:
         return вышло
 
     def with_metrics(self, changes, round_points=None):
-        """Мастер, переписанный с новыми полями: `changes` — имя →
-        (сдвиг рисунка, ширина). Рисунок едет на сдвиг целиком — так его
-        переписывает запись исходной программы, и так же мерит кернинг.
+        """Master rewritten with new sidebearings: `changes` — name →
+        (drawing shift, width). The drawing moves by the shift as a whole — that's how
+        the original program's writing rewrites it, and that's how kerning measures it.
 
-        `round_points` — точки правленого знака встают на целые, как в
-        исходной программе: знак CFF она перерисовывает пером fontTools с
-        `roundTolerance=0.5` (сдвиг или новая ширина), и мера кернинга
-        видит уже округлённый рисунок. Без этого пары с правлеными знаками
-        расходились с эталоном на единицу (замер 22.10.2026). У TrueType
-        точки и так целые, а составной едет ссылками — без округления.
-        None — как задано мастеру"""
+        `round_points` — points of a changed glyph land on integers, as in
+        the original program: it redraws a CFF glyph with a fontTools pen with
+        `roundTolerance=0.5` (shift or new width), and the kerning measure
+        sees the already rounded drawing. Without this, pairs with changed glyphs
+        differed from the reference by one unit (measured 22.10.2026). TrueType
+        points are already integers, and a composite moves by references — no rounding.
+        None — as set for the master"""
         if not changes:
             return self
         if round_points is None:

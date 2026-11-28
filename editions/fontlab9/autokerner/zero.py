@@ -1,41 +1,41 @@
-"""Расстановка с нуля: шрифт без своей расстановки и плотность по форме.
+"""Spacing from scratch: font without its own spacing and density by shape.
 
-Обычное правило выравнивает расставленный шрифт: эталон белого — медиана
-белого самого шрифта. Если полей нет (все нули) или у всех букв одни и те же
-поля (как ставит редактор при рисовании), эталона нет: правило оставило бы
-всё как есть. Тогда эталон берётся иначе (`spacing._zero_targets`):
+The normal rule aligns a spaced font: the white reference is the median
+white of the font itself. If there are no sidebearings (all zeros) or all glyphs have the same
+sidebearings (as the editor sets when drawing), there is no reference: the rule would leave
+everything as is. Then the reference is taken differently (`spacing._zero_targets`):
 
-1. с букв-образцов (`hand_spaced`): если дизайнер расставил на глаз
-   несколько букв (n и o, H и O…), остальные ставятся по ним, а другая
-   группа — с той же поправкой к угадыванию;
-2. иначе угадывается по форме (`guess`): для прописных и строчных отдельно
-   среднее трёх оценок — по промежутку между штамбами H, по четырём буквам
-   H, O, n, o и по всем буквам группы с признаками набора (насыщенность,
-   ширина, узор). Каждая ошибается по-своему: когда одна промахивается
-   (необычная H, полосы, штриховка), две другие её вытягивают.
+1. from sample glyphs (`hand_spaced`): if the designer has spaced by eye
+   a few glyphs (n and o, H and O…), the rest are set by them, and the other
+   group — with the same correction to the guess;
+2. otherwise guessed by shape (`guess`): for capitals and lowercase separately
+   the average of three estimates — by the gap between H stems, by four glyphs
+   H, O, n, o and by all glyphs of the group with setting features (weight,
+   width, pattern). Each errs in its own way: when one misses
+   (unusual H, stripes, hatching), the other two pull it out.
 
-Числа угадывания (`zero_model`) подобраны 25.10.2026 на 4 095 свободных
-шрифтах и 139 профессиональных начертаниях. Медиана ошибки
-эталона при проверке, где семьи с общим началом имени не попадают и в
-подбор, и в проверку: 10,2/9,6 % (прописные/строчные; одна H — 10,9/9,2),
-у шрифтов с необычной H — 24,8/23,6 % (одна H — 29,7/30,8), у 139
-профессиональных — 5,9/6,0 %. Образцы n и o, расставленные дизайнером,
-дают 6,9/4,2 %. Точнее по форме не угадать:
-шрифты с почти одинаковой формой дизайнеры расставляют на 50 % по-разному.
-Окно задаёт плотность и числом — средним белым у стороны H, тысячные кегля."""
+The guess numbers (`zero_model`) were fitted on 25.10.2026 on 4,095 libre
+fonts and 139 professional styles. Median error
+of the reference on validation, where families with a common name prefix do not fall into both
+fitting and validation: 10.2/9.6 % (capitals/lowercase; single H — 10.9/9.2),
+for fonts with unusual H — 24.8/23.6 % (single H — 29.7/30.8), for 139
+professional — 5.9/6.0 %. Samples n and o, spaced by the designer,
+give 6.9/4.2 %. More accurately by shape cannot be guessed:
+fonts with nearly identical shape are spaced by designers 50 % differently.
+The window sets density also by number — average white at H side, 1/1000 em."""
 import math
 
 from .geometry import contours_rect, median
 from .zero_model import MODEL
 
-UNSPACED_ZERO = 0.6    # доля букв с нулевыми полями, с которой шрифт считается нерасставленным
-UNSPACED_SAME = 0.9    # доля букв с одинаковыми ненулевыми полями (как ставит редактор или генератор)
-UNSPACED_EQUAL = 1.0   # поля «одинаковые», если расходятся не больше чем на столько тысячных кегля
-GRID_MIN = 0.02        # шаг сетки пиксельного шрифта — от стольких долей кегля
+UNSPACED_ZERO = 0.6    # share of glyphs with zero sidebearings at which the font is considered unspaced
+UNSPACED_SAME = 0.9    # share of glyphs with identical non-zero sidebearings (as set by an editor or generator)
+UNSPACED_EQUAL = 1.0   # sidebearings are "the same" if they differ by no more than this many 1/1000 em
+GRID_MIN = 0.02        # pixel font grid step — from this many shares of the em
 
 
 def _rows(edges, y0, y1, n):
-    """Чернила по строкам: [(y, [(x0, x1), ...])] по правилу ненулевой обмотки"""
+    """Ink by rows: [(y, [(x0, x1), ...])] by the nonzero winding rule"""
     вышло = []
     for k in range(n):
         y = y0 + (k + 0.5) * (y1 - y0) / n
@@ -57,23 +57,23 @@ def _rows(edges, y0, y1, n):
     return вышло
 
 
-# ── формы букв для угадывания плотности ──
+# ── letter shapes for guessing the density ──
 
-NR = 64  # строк на высоту группы при замере буквы
+NR = 64  # rows per group height when measuring a glyph
 CAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 SMALL = "abcdefghijklmnopqrstuvwxyz"
-# кириллица того же рисунка — если латинской буквы в шрифте нет
+# Cyrillic of the same outline — if the Latin letter is not in the font
 TWINS = {"A": 0x410, "B": 0x412, "C": 0x421, "E": 0x415, "H": 0x41D, "K": 0x41A, "M": 0x41C, "O": 0x41E,
          "P": 0x420, "T": 0x422, "X": 0x425, "a": 0x430, "c": 0x441, "e": 0x435, "o": 0x43E, "p": 0x440,
          "x": 0x445, "y": 0x443, "n": 0x43F}
 
 
 def letter_shape(glyph, h):
-    """Форма буквы в полосе 0..h, в долях h. По средней половине высоты:
-    просвет строки (белое между её крайними чернилами), ширина строки,
-    штамб (первый отрезок чернил), наибольший промежуток между отрезками,
-    число отрезков. По знаку целиком: насыщенность (чернила к габариту),
-    ширина, периметр, число контуров. None — знак пуст или почти весь вне полосы"""
+    """The shape of the letter in the 0..h band, as shares of h. By the middle half of the height:
+    the counter of the line (white between its extreme ink), the width of the line,
+    the stem (first ink segment), the largest gap between segments,
+    the number of segments. By the glyph as a whole: saturation (ink to bounding box),
+    width, perimeter, number of contours. None — the glyph is empty or almost entirely outside the band"""
     e = glyph.edges
     if not e or h <= 0:
         return None
@@ -105,8 +105,8 @@ def letter_shape(glyph, h):
 
 
 def shapes(master, рост, капитель):
-    """Формы латинских букв (или кириллицы того же рисунка): {"upper": {буква: форма},
-    "lower": {...}}. Строчный код, ведущий на прописной знак (юникейс), не мерится"""
+    """Latin letter shapes (or Cyrillic of the same design): {“upper”: {letter: shape},
+    “lower”: {...}}. Lowercase code leading to uppercase glyph (unicase) is not measured"""
     вышло = {"upper": {}, "lower": {}}
     прописные = set()
     for регистр, буквы, h in (("upper", CAPS, капитель), ("lower", SMALL, рост)):
@@ -133,8 +133,8 @@ def _apply(модель, x):
 
 
 def _letter_medians(модель, формы, лучших=8):
-    """Оценки по буквам группы поодиночке: медиана по `лучших` самым надёжным —
-    по своей зависимости от просвета буквы и по доле от него"""
+    """Estimates from the group's letters one by one: median of the `best` most reliable ones —
+    by their dependence on the letter's counter and by the share of it"""
     по_просвету, по_доле = [], []
     for с in sorted(формы):
         б = формы[с]
@@ -150,7 +150,7 @@ def _letter_medians(модель, формы, лучших=8):
 
 
 def _set_features(формы, наклон, рукописный, рост_к_капители):
-    """Признаки набора группы — медианы по буквам; None — букв меньше восьми"""
+    """Group preset features are medians over the letters; None — fewer than eight letters"""
     б = list(формы.values())
     if len(б) < 8:
         return None
@@ -163,14 +163,14 @@ def _set_features(формы, наклон, рукописный, рост_к_к
 
 
 def guess(master, рост, капитель, рукописный=False, формы=None):
-    """Плотность по форме — белое на строку полосы, единицы шрифта:
-    {"upper": …, "lower": …}. Среднее трёх оценок (в логарифмах, `zero_model`):
-    по промежутку H, по четырём буквам H, O, n, o и по всем буквам группы с
-    признаками набора; оценка, которую не замерить, не в счёт. Группы, для
-    которой не вышло ни одной, в ответе нет"""
+    """Density by shape — white per line of a band, in font units:
+    {“upper”: …, “lower”: …}. The mean of three estimates (in logarithms, `zero_model`):
+    by the H counter, by the four letters H, O, n, o, and by all letters of the group with
+    the preset's features; an estimate that can't be measured doesn't count. Groups
+    for which none succeeded are not in the result"""
     формы = формы or shapes(master, рост, капитель)
     наклон = abs(float(getattr(master, "italic_angle", 0.0) or 0.0)) / 10
-    # без строчных (шрифт из одних прописных) рост — та же капитель: доля роста — как у подбора
+    # no lowercase (all-caps font) x-height — same as small caps: x-height share — as in the preset
     рост_к_капители = _log(рост / капитель) if формы["lower"] else MODEL["x_to_cap"]
     H = формы["upper"].get("H")
     по_H = [_log(H["промежуток"])] if H and H["промежуток"] > 0 else None
@@ -200,18 +200,18 @@ def guess(master, рост, капитель, рукописный=False, фор
     return вышло
 
 
-# буквы-образцы: их дизайнер расставляет на глаз первыми (кириллица — п о н и Н О П И)
+# sample letters: the designer spaces these by eye first (Cyrillic — п о н и Н О П И)
 HAND_LETTERS = "nohumilHOINU\u043f\u043e\u043d\u0438\u041d\u041e\u041f\u0418"
-HAND_MIN = 5.0     # поле образца отличается от общего больше чем на столько тысячных кегля
-HAND_MAX = 0.4     # образцов больше этой доли букв — это уже своя расстановка, а не образцы
+HAND_MIN = 5.0     # the reference sidebearing differs from the common one by more than this many 1/1000 em
+HAND_MAX = 0.4     # samples over this share of the letters — that's already a spacing of its own, not samples
 
 
 def hand_spaced(master):
-    """Буквы-образцы, расставленные дизайнером в шрифте без своей расстановки:
-    поле не такое, как у большинства букв (нулевое или общее). Остальные буквы
-    тогда ставятся по ним. → {имя знака: (левое своё, правое своё)}; пусто —
-    образцов нет. Смотрятся только `HAND_LETTERS`: случайный знак с нестандартным
-    полем (крючок j, вынос f) образцом не станет"""
+    """Reference glyphs spaced by the designer in the font without their own spacing:
+    sidebearing not like most glyphs (zero or common). Other glyphs
+    are then spaced based on them. → {glyph name: (own left, own right)}; empty —
+    no references. Only `HAND_LETTERS` are considered: a random glyph with non-standard
+    sidebearing (j tail, f overhang) will not become a reference"""
     допуск = HAND_MIN * master.upm / 1000.0
     поля, образцы = {}, set()
     for с in CAPS + SMALL + "".join(chr(к) for к in range(0x410, 0x450)):
@@ -236,8 +236,8 @@ def hand_spaced(master):
 
 
 def _grid(master, знаки):
-    """Пиксельный шрифт: почти все отрезки контуров — целое число шагов
-    крупной сетки (шаг от `GRID_MIN` кегля; сетка может быть со сдвигом)"""
+    """Pixel font: almost all contour segments are an integer number of steps
+    of a coarse grid (step from `GRID_MIN` em; the grid may be offset)"""
     отрезки = []
     for i in знаки:
         for контур in master.contours(i):
@@ -263,11 +263,11 @@ def _grid(master, знаки):
 
 
 def unspaced(master, letters="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"):
-    """Шрифт без своей расстановки: у большинства букв поля нулевые или у
-    почти всех одинаковые (как ставит редактор или генератор, пока буквы не
-    расставлены). Моноширинные и пиксельные шрифты сюда не попадают: у них
-    одинаковые поля — замысел (замер 25.10.2026: в выборке из 321 шрифта так
-    выглядели 22 пиксельных и моноширинных)"""
+    """A font with no spacing: most letters have zero sidebearings or nearly
+    all have identical ones (as set by an editor or generator before the letters
+    are spaced). Monospaced and pixel fonts don't fall into this: their identical
+    sidebearings are intentional (measurement 25.10.2026: in a sample of 321 fonts,
+    22 pixel and monospaced fonts looked like this)"""
     допуск = UNSPACED_EQUAL * master.upm / 1000.0
     поля, знаки, ширины = [], [], set()
     for с in letters:

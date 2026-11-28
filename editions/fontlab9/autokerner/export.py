@@ -1,8 +1,8 @@
-"""«Сохранить в файл»: итог расчёта — таблицей полей (CSV) и кернингом в
-синтаксисе фич OpenType (.fea, по файлу на мастер). Без FontLab.
+"""Save to file: calculation result as a sidebearings table (CSV) and kerning in
+OpenType feature syntax (.fea, one file per master). Without FontLab.
 
-Таблица открывается в Excel / Numbers / Google Таблицах; .fea можно
-вставить в панель Features другого шрифта или прочесть глазами.
+The table opens in Excel / Numbers / Google Sheets; .fea can be
+pasted into the Features panel of another font or read by eye.
 """
 
 import csv
@@ -16,13 +16,13 @@ _SAFE = re.compile(r"[^0-9A-Za-zА-Яа-яЁё._-]+")
 
 
 def safe_name(text):
-    """Имя для файла: без косых, двоеточий и прочего, что ломает путь"""
+    """File name: no slashes, colons or anything else that breaks a path"""
     return _SAFE.sub("_", text).strip("._") or "font"
 
 
 def spacing_csv(report):
-    """Правки полей (`report.Report.spacing`) — CSV с разделителем «;»
-    (так его без вопросов открывает русский Excel)"""
+    """Sidebearing edits (`report.Report.spacing`) — CSV with separator “;”
+    (Russian Excel opens it without questions)"""
     буфер = io.StringIO()
     w = csv.writer(буфер, delimiter=";", lineterminator="\n")
     w.writerow(["glyph", "master", "lsb", "rsb", "width", "new_lsb", "new_rsb", "new_width"])
@@ -32,11 +32,11 @@ def spacing_csv(report):
 
 
 def kerning_fea(plan, w, master="", pairs=None):
-    """Кернинг мастера w в синтаксисе фич: классы, пары знаков, затем пары
-    классов (пары знаков идут первыми — так они перебивают классы).
+    """Kerning of master w in feature syntax: classes, glyph pairs, then class
+    pairs (glyph pairs go first — so they override classes).
 
-    `pairs` — {«л|п»: [числа]} вместо пар плана (для «дописать к своему»:
-    тогда пишутся только они, без классов)"""
+    `pairs` — {“left|right”: [numbers]} instead of plan pairs (for “append to own”:
+    then only they are written, without classes)"""
     строки = ["# Autokerner — %s" % master if master else "# Autokerner",
               "", "feature kern {"]
     if pairs is None:
@@ -62,8 +62,8 @@ def kerning_fea(plan, w, master="", pairs=None):
 
 
 def save(folder, font_name, report_html, report, result, masters, pairs=None):
-    """Записать в папку: отчёт (HTML), поля (CSV), кернинг по мастерам
-    (.fea). Ответ — список записанных файлов"""
+    """Write to folder: report (HTML), sidebearings (CSV), kerning per master
+    (.fea). Returns a list of written files"""
     основа = safe_name(font_name)
     файлы = []
 

@@ -1,4 +1,4 @@
-"""Сборка для FontLab: один файл, в нём все модули пакета как есть"""
+"""Build for FontLab: a single file with all package modules as is"""
 
 import ast
 import os

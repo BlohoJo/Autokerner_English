@@ -1,5 +1,5 @@
-"""Запись итога в готовый файл (веб-версия): TrueType и CFF, без чужих
-шрифтов — маленький шрифт собирается из синтетики"""
+"""Writing the result to a ready file (web version): TrueType and CFF, no external
+fonts — a small font is assembled from synthetics"""
 
 import os
 import sys
@@ -18,7 +18,7 @@ from tests.synthetic import мастер  # noqa: E402
 
 
 def собрать(cff=False):
-    """Байты шрифта из синтетического мастера"""
+    """Font bytes from a synthetic master"""
     m = мастер()
     порядок = [g.name for g in m.glyphs]
     fb = FontBuilder(1000, isTTF=not cff)
@@ -91,8 +91,8 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(плохо, [])
 
     def test_merge_keeps_legacy_kern_table(self):
-        """«Дописать» к шрифту, где свой кернинг только в старой таблице kern:
-        его пары переезжают в GPOS вместе с новыми, а не пропадают"""
+        """Add to a font whose own kerning is only in the old kern table:
+        its pairs move to GPOS along with the new ones, not lost"""
         import io
         from fontTools.ttLib import TTFont, newTable
         from fontTools.ttLib.tables._k_e_r_n import KernTable_format_0
@@ -128,7 +128,7 @@ class WriteTest(unittest.TestCase):
 
 class OffCurveContourTest(unittest.TestCase):
     def test_closed_offcurve_contour_does_not_start_at_origin(self):
-        """Круглая точка TrueType из одних внеконтурных точек — без (0, 0)"""
+        """A round TrueType point made of all off-curve points — without (0, 0)"""
         точка = [("qCurveTo", [(100.0, 0.0), (200.0, 0.0), (200.0, 100.0), (100.0, 100.0)], None), ("closePath",)]
         r = contours_rect(split_contours(точка))
         self.assertGreaterEqual(r[0], 100.0)
@@ -139,14 +139,14 @@ if __name__ == "__main__":
 
 
 class WebTest(unittest.TestCase):
-    """Связка веб-версии: те же ответы, что видит страница"""
+    """Web version bridge: the same responses the page sees"""
 
     def test_open_calculate_edits_files(self):
         import json
         from autokerner import web
         info = json.loads(web.open_font(собрать(cff=True), "Synthetic.otf"))
         self.assertEqual(info["outlines"], "CFF")
-        # мера — по рисунку, который ляжет в файл (без округления точек), как в FontLab
+        # measured from the outline that goes into the file (no point rounding), as in FontLab
         self.assertFalse(web._state["master"].round_shifted)
         итог = json.loads(web.calculate(json.dumps(Options().to_dict())))
         self.assertEqual(итог["check"], 0)

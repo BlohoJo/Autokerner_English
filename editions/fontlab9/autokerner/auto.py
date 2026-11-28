@@ -1,12 +1,12 @@
-"""Авторасчёт по всем мастерам: апроши и пробел, затем кернинг.
+"""Auto-calculation for all masters: spacing and word space, then kerning.
 
-Перенос исходного правила на Python. Апроши — на каждом мастере своим
-расчётом; знак правится на всех мастерах, если выбился хоть на одном
-(иначе по оси вышла бы ступенька). Шрифт без своей расстановки
-расставляется с нуля, и поправка к угаданной плотности одна на ось
-(`_carry_zero`). Кернинг меряется по мастерам,
-переписанным с новыми полями, классы — одни на все мастера, числа по
-каждому.
+Port of the original rule to Python. Spacing — each master by its own
+calculation; a glyph is changed on all masters if it's off on at least one
+(otherwise there would be a kink along the axis). A font with no spacing
+is spaced from scratch, and the correction to the guessed density is shared
+per axis (`_carry_zero`). Kerning is measured on masters
+rewritten with the new sidebearings, classes are shared by all masters, values
+per master.
 """
 
 import copy
@@ -18,12 +18,12 @@ from .geometry import contours_rect, irnd
 
 
 class AutoResult:
-    """Итог расчёта.
+    """Calculation result.
 
-    `spacing` — имя → {номер мастера: (сдвиг рисунка, ширина)};
-    `space` — {номер мастера: ширина пробела}, если пробел правится;
-    `kern` — `KernPlanVariable`; `plans` — планы апрошей по мастерам (для
-    окна «было / станет»)."""
+    `spacing` — name → {master number: (outline shift, width)};
+    `space` — {master number: space width}, if space is edited;
+    `kern` — `KernPlanVariable`; `plans` — spacing plans by masters (for
+    the “before / after” window)."""
 
     def __init__(self, weights, spacing, space, kern, plans):
         self.weights = weights
@@ -31,11 +31,11 @@ class AutoResult:
         self.space = space
         self.kern = kern
         self.plans = plans
-        # цифры, что сходятся через запятую, точку, двоеточие (см. kerning.number_separators)
+        # figures that meet via comma, period, colon (see kerning.number_separators)
         self.collisions = []
 
     def to_json(self):
-        """Тот же вид, что у файла для сверки `авторасчёт.json`"""
+        """Same format as the check file `авторасчёт.json`"""
         spacing = {}
         for имя, по_мастерам in self.spacing.items():
             ряд = []
@@ -62,9 +62,9 @@ class AutoResult:
 
 
 def _along_stem(штамб, опоры):
-    """Поправка мастера со штамбом `штамб` по опорам [(штамб, {группа:
-    поправка})]: между опорами — в логарифмах по толщине штамба, за
-    крайними — как у крайней"""
+    """Adjustment of master with stem `stem` by anchors [(stem, {group:
+    adjustment})]: between anchors — logarithmic by stem thickness, beyond
+    the extremes — same as at the extreme"""
     опоры = sorted(опоры, key=lambda о: о[0])
     if штамб <= опоры[0][0]:
         return dict(опоры[0][1])
@@ -79,12 +79,12 @@ def _along_stem(штамб, опоры):
 
 
 def _carry_zero(masters, планы, правило, looseness, fixed, component_metrics=False):
-    """С нуля у нескольких мастеров: поправка к угаданной плотности — от
-    букв-образцов или числа из окна — одна на ось. Мастер с образцами (с
-    числом — средний по толщине штамба) держит свою плотность, остальные
-    берут его поправку к своей угаданной; между несколькими опорами
-    поправка идёт по толщине штамба. Иначе вес с образцами выбивался из
-    ряда, а число давало всем весам одно поле H (замер 26.10.2026)"""
+    """From scratch with multiple masters: correction to the guessed density — from
+    sample letters or a number from the window — shared per axis. The master with
+    samples (with a number — the median by stem thickness) keeps its density, the
+    rest take its correction to their guessed one; between multiple anchors
+    the correction goes by stem thickness. Otherwise the weight with samples would
+    stand out, and a number would give all weights the same H sidebearing (measured 26.10.2026)"""
     нули = [w for w, п in enumerate(планы) if п.from_zero and п.zero_scale and п.zero_stem]
     if len(нули) < 2:
         return планы
@@ -109,9 +109,9 @@ def _carry_zero(masters, планы, правило, looseness, fixed, component
 
 
 def _nbsp(masters, пробел, fixed):
-    """Правки неразрывного пробела (U+00A0): ширина — как у пробела того же
-    мастера (новая, если пробел правится). Пусто — уже равны, знака нет или
-    один знак стоит на обоих кодах"""
+    """Edits to no-break space (U+00A0): width as the space of the same
+    master (the new one, if the space is changed). Empty — already equal, glyph missing or
+    one glyph at both codes"""
     m0 = masters[0]
     i, j = m0.glyph(0x20), m0.glyph(0xA0)
     if i is None or j is None or i == j or m0.name(j) in fixed:
@@ -131,14 +131,14 @@ def _nbsp(masters, пробел, fixed):
 
 def run(masters, spacing_rule=None, kern_rule=None, progress=None, kern=True, options=None,
         fixed=(), component_metrics=False):
-    """Авторасчёт. `masters` — мастера одного шрифта (`model.Master`) с одним
-    набором имён знаков; `progress(текст)` — сообщения о ходе (бросит
-    исключение — расчёт прервётся).
+    """Auto-calculation. `masters` — masters of one font (`model.Master`) with one
+    set of glyph names; `progress(text)` — progress messages (throws
+    an exception — calculation stops).
 
-    `options` — настройки окна (`options.Options`): что считать, правило и
-    запись; без них — исходное правило. `fixed` — знаки, поля которых
-    не трогаются (выбор пользователя: не выделенные, с меткой, с формулой
-    метрик, снятые в окне правок)"""
+    `options` — window settings (`options.Options`): what to calculate, rule and
+    writing; without them — the original rule. `fixed` — glyphs whose sidebearings
+    are not touched (user choice: not selected, with a mark, with a metrics
+    formula, unchecked in the edits window)"""
     looseness, round_to, max_tight, max_loose = 0.0, 1, 0, 0
     do_spacing = do_space = True
     закон = None
@@ -155,10 +155,10 @@ def run(masters, spacing_rule=None, kern_rule=None, progress=None, kern=True, op
     веса = [m.weight for m in masters]
     fixed = frozenset(fixed)
 
-    # ── апроши на каждом мастере ──
+    # ── spacing on each master ──
     планы = []
     for номер, мастер in enumerate(masters):
-        say("апроши: мастер %d из %d" % (номер + 1, len(masters)))
+        say("spacing: master %d of %d" % (номер + 1, len(masters)))
         планы.append(spacing_plan(мастер, правило, looseness, fixed,
                                   component_metrics=component_metrics))
     планы = _carry_zero(masters, планы, правило, looseness, fixed,
@@ -178,7 +178,7 @@ def run(masters, spacing_rule=None, kern_rule=None, progress=None, kern=True, op
             по_мастерам[w] = (знак.delta_left, знак.target_advance)
         места[имя] = по_мастерам
 
-    # ── пробел: правится на всех мастерах, если выбился хоть на одном ──
+    # ── word space: changed on all masters if off on at least one ──
     пробел = {}
     i = masters[0].glyph(0x20) if masters else None
     if i is not None and masters[0].name(i) in fixed:
@@ -188,15 +188,15 @@ def run(masters, spacing_rule=None, kern_rule=None, progress=None, kern=True, op
             if план.space is not None:
                 пробел[w] = план.space.target
 
-    # ── неразрывный пробел — шириной как пробел (вне исходного правила:
-    # разные ширины — частая ошибка, её ловит проверка FontBakery) ──
+    # ── no-break space as wide as the space (outside the original rule:
+    # different widths are a common error, caught by FontBakery checks) ──
     if options is not None and options.space and options.nbsp_follows_space:
         места.update(_nbsp(masters, пробел, fixed))
 
     if not kern:
         return AutoResult(веса, места, пробел, None, планы)
 
-    # ── кернинг по выровненным апрошам ──
+    # ── kerning by aligned sidebearings ──
     if закон is None:
         закон = KernLaw(threshold=кернинг.threshold)
     матрицы = []
@@ -218,15 +218,15 @@ def run(masters, spacing_rule=None, kern_rule=None, progress=None, kern=True, op
             общие = matrix_names(выровненный, закон)
 
         def ход(л, n, w=w):
-            say("кернинг: мастер %d из %d, знак %d из %d" % (w + 1, len(masters), л + 1, n))
+            say("kerning: master %d of %d, glyph %d of %d" % (w + 1, len(masters), л + 1, n))
 
         матрица = make_matrix(выровненный, закон, общие, ход)
         матрицы.append(adjust_values(матрица, round_to, irnd(max_tight * мастер.upm / 1000.0),
                                      irnd(max_loose * мастер.upm / 1000.0)))
-    say("кернинг: классы на все мастера")
+    say("kerning: classes for all masters")
     план = plan_variable(матрицы, веса, masters[0].upm, кернинг, progress=progress)
     итог = AutoResult(веса, места, пробел, план, планы)
-    # цифры, что сходятся через запятую, точку, двоеточие — худшее по мастерам
+    # figures that meet via comma, period, colon — worst across masters
     худшее = {}
     for матрица in матрицы:
         for л, р, п, глубина in матрица.collisions:

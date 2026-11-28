@@ -1,9 +1,9 @@
-"""Картинка «было / стало»: строки, набранные двумя файлами шрифта.
+"""Before/after image: lines set with two font files.
 
-    python3 tools/proof.py было.otf стало.otf картинка.png ["строка" ...]
+    python3 tools/proof.py before.otf after.otf image.png [“line” ...]
 
-Набор — по cmap, ширинам hmtx и кернингу GPOS (`gpos_kerning.py`), без
-подстановок. Рисунок — заливка «чёт-нечет» по ломаным контуров.
+Setting — by cmap, hmtx widths and GPOS kerning (`gpos_kerning.py`), without
+substitutions. Drawing — even-odd fill of contour polylines.
 """
 
 import os
@@ -70,9 +70,9 @@ def proof(было, стало, выход, строки=None, кегль=64):
         подписи = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 18)
     except OSError:
         подписи = ImageFont.load_default()
-    рисунок.text((20, 4), "было: " + os.path.basename(было), fill=0, font=подписи)
+    рисунок.text((20, 4), "before: " + os.path.basename(было), fill=0, font=подписи)
     лист.paste(a, (0, подпись))
-    рисунок.text((20, a.height + подпись + 4), "стало: выгрузка из FontLab после «Применить»", fill=0,
+    рисунок.text((20, a.height + подпись + 4), "after: export from FontLab after Apply", fill=0,
                  font=подписи)
     лист.paste(b, (0, a.height + 2 * подпись))
     лист.save(выход)

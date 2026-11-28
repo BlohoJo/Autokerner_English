@@ -1,5 +1,5 @@
-"""Маленький рисованный шрифт для проверок без чужих файлов: прямоугольники
-и восьмиугольники вместо букв"""
+"""A small drawn font for testing without external files: rectangles
+and octagons instead of letters"""
 
 from autokerner.geometry import Contour
 from autokerner.model import Glyph, Master
@@ -40,5 +40,5 @@ def мастер(жир=80, пробел=600, широкая_u=True, weight=400.
         Glyph("one", [0x31], 560, [прямоугольник(240, 0, 240 + s, 700)]),
         Glyph("two", [0x32], 560, [прямоугольник(60, 0, 500, 700)]),
     ]
-    return Master(1000, знаки, x_height=500, cap_height=700, label="синтетика %d" % жир,
+    return Master(1000, знаки, x_height=500, cap_height=700, label="synthetic %d" % жир,
                   weight=weight)

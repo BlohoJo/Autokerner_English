@@ -1,16 +1,16 @@
-# Автокернер 1.0.1 для FontLab 8
+# Autokerner 1.0.1 for FontLab 8
 
-Поместите `Autokerner.py` в папку Scripts FontLab 8 и обновите меню Scripts.
+Place `Autokerner.py` in the FontLab 8 Scripts folder and refresh the Scripts menu.
 macOS: `~/Library/Application Support/FontLab/FontLab 8/Scripts`.
-Windows: `%APPDATA%\FontLab\FontLab 8\Scripts` (не проверен).
+Windows: `%APPDATA%\FontLab\FontLab 8\Scripts` (not tested).
 
-Сохраните исходник. Посчитайте, просмотрите правки, выберите нужные и примените.
-Fine-tuning, языки RU/EN/DE, мастера и выделение, отчёты и откат сохранены.
-Исправлены апроши составных букв. Настройки кернинга прежние. В этой Classic-версии
-запись кернинга по-прежнему снимает текстовую feature kern, включая ручной код.
+Save the source. Calculate, review edits, select what you need and apply.
+Fine-tuning, RU/EN/DE languages, masters and selection, reports and revert are preserved.
+Composite glyph spacing is fixed. Kerning settings are the same. In this Classic version,
+writing kerning still removes the text kern feature, including manual code.
 
-[Полная инструкция](https://github.com/pavljenko/Autokerner/blob/main/docs/fontlab8.ru.md).
-Свежий прогон в FontLab 8 недоступен; исторические проверки — 8.4.3/macOS.
-Проверяйте результат визуально. Универсального улучшения не обещаем.
+[Full documentation](https://github.com/pavljenko/Autokerner/blob/main/docs/fontlab8.ru.md).
+Fresh run in FontLab 8 unavailable; historical checks — 8.4.3/macOS.
+Check the result visually. We do not promise universal improvement.
 
-Sasha Pavljenko, MIT (LICENSE). [Поддержка](https://pavljenko.ru/product/autokerner).
+Sasha Pavljenko, MIT (LICENSE). [Support](https://pavljenko.ru/product/autokerner).

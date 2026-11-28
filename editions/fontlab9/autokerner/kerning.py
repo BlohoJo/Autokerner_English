@@ -1,15 +1,15 @@
-"""Кернинг: мера пары, матрица всех пар, классы и запись.
+"""Kerning: pair measure, matrix of all pairs, classes and writing.
 
-Перенос правила кернинга исходной программы (Swift).
+Port of the kerning rule from the original program (Swift).
 
-Карман пары — насколько ближайший просвет между чернилами (с тенью
-выступов) шире габаритного. Закон закрывает долю кармана, своя у каждого
-рода пар (буквы, низкие знаки, верхние, средние). Сторож зазора не даёт
-чернилам сойтись ближе 25 тысячных кегля. Классы собираются по самим
-значениям пар — одни на все мастера, числа по мастерам.
+A pair's pocket — how much wider the nearest gap between ink (with overhang
+shadows) is than the bounding box. The law closes a share of the pocket,
+different for each kind of pair (letters, low glyphs, top, middle). The
+clearance guard keeps ink from coming closer than 25/1000 em. Classes are
+built from the pair values themselves — shared by all masters, values per master.
 
-Края знаков хранятся в одинарной точности, как в исходной программе (`Float`):
-мера сравнивает их так же, и числа выходят те же до единицы.
+Glyph edges are stored in single precision, as in the original program (`Float`):
+the measure compares them the same way, and the numbers come out the same to the unit.
 """
 
 import math
@@ -35,16 +35,16 @@ class LawPart:
         self.slope = slope
 
 
-# Цифры со знаками внутри чисел: как в правиле, без столкновений, не кернить
+# Figures with separators inside numbers: as in the rule, no collisions, no kerning
 FIGURES_RULE, FIGURES_SAFE, FIGURES_OFF = "rule", "safe", "off"
-# Обычный карман шрифта: наибольший из пар-образцов (как в правиле) или медиана
+# Typical pocket of the font: the largest of the reference pairs (as in the rule) or the median
 NEUTRAL_MAX, NEUTRAL_MEDIAN = "max", "median"
 
 
 class KernLaw:
-    """Закон кернинга: доля кармана, мёртвая зона и
-    наклон тени по родам пар; зазор, порог «касания» и порог записи — в
-    тысячных кегля"""
+    """Kerning law: pocket share, dead zone and
+    shadow slant by pair kinds; clearance, touch threshold and write threshold — in
+    1/1000 em"""
 
     def __init__(self, threshold=10, strength=1.0, clearance=25, figures=FIGURES_RULE,
                  neutral=NEUTRAL_MAX, marks_apart=False, skip_nontext=False, lower_overhang=False,
@@ -55,35 +55,35 @@ class KernLaw:
         self.high = LawPart(0.48, 0, 1)
         self.middle = LawPart(0.32, 20, 1)
         if strength != 1.0:
-            # сила кернинга: какую долю кармана закрывать — у всех родов разом
+            # kerning strength: what share of the pocket to close — for all kinds at once
             for часть in (self.letters, self.low, self.high, self.middle):
                 часть.share *= strength
         self.clearance = clearance
         self.touching = 5
         self.threshold = threshold
-        # цифры с запятой, точкой и двоеточием (`number_separators`)
+        # figures with comma, period and colon (`number_separators`)
         self.figures = figures
-        # обычный карман шрифта — наибольший из пар HO, no… или их медиана
+        # typical pocket of the font — the largest of pairs HO, no… or their median
         # (`make_context`)
         self.neutral = neutral
-        # знаки препинания на разной высоте не заходят друг под друга
+        # punctuation at different heights does not tuck under each other
         # (`marks_apart`)
         self.marks_apart = marks_apart
-        # метки, отдельные акценты и «_» не кернятся (`nontext_glyphs`)
+        # marks, standalone accents and `_` are not kerned (`nontext_glyphs`)
         self.skip_nontext = skip_nontext
-        # хвостик строчной над строчной кармана не образует (`overhang_cut`)
+        # lowercase tail over lowercase forms no pocket (`overhang_cut`)
         self.lower_overhang = lower_overhang
-        # рост строчных сверен с медианой верхов букв (`x_height_of`)
+        # x-height checked against the median of letter tops (`x_height_of`)
         self.robust_heights = robust_heights
-        # сторож раздвигает буквы только за сход в теле строки (`body_raw`)
+        # the guard pushes letters apart only for collision in the body row (`body_raw`)
         self.guard_body = guard_body
-        # курсив меряется вдоль наклона (`slant_for`)
+        # italic is measured along the slant (`slant_for`)
         self.slant = slant
-        # пары «цифра + цифра» кернятся, если цифры разной ширины (`_pairs`)
+        # figure + figure pairs are kerned if figures have different widths (`_pairs`)
         self.figure_pairs = figure_pairs
-        # знак не зажимается чернилами соседа сверху и снизу (`stop_enclosure`)
+        # a glyph is not squeezed by a neighbor's ink from above and below (`stop_enclosure`)
         self.enclosure = enclosure
-        # выносные ниже низа соседа кармана не образуют (`below_cut`)
+        # descenders below the neighbor's bottom form no pocket (`below_cut`)
         self.below_cut = below_cut
 
     def part(self, kind):
@@ -95,9 +95,9 @@ class KernLaw:
 
 
 class KernRule:
-    """Правило записи: порог пары и точность класса —
-    тысячные кегля, предел именных пар (0 или None — без предела: пишутся
-    все пары, что разошлись с классом, и точность не огрубляется)"""
+    """Write rule: pair threshold and class precision —
+    1/1000 em, glyph pair limit (0 or None — no limit: all pairs
+    that differ from the class are written, and precision is not coarsened)"""
 
     def __init__(self, threshold=8, visible=10, exception_limit=12000):
         self.threshold = threshold
@@ -109,22 +109,22 @@ class KernRule:
         return self.exception_limit if self.exception_limit else 1 << 62
 
     def steps(self):
-        """Ступени точности записи: с заданной, затем грубее"""
+        """Write precision steps: from the given, then coarser"""
         ступени = [с for с in PRECISION_STEPS if с[0] >= self.visible]
         if self.visible < PRECISION_STEPS[0][0]:
             ступени = [(self.visible, PRECISION_STEPS[0][1])] + ступени
         return ступени or [PRECISION_STEPS[-1]]
 
 
-# Ступени записи: точность в тысячных и доля знаков, на которую знаку
-# позволено разойтись с классом
+# Write steps: precision in 1/1000 and the share of glyphs by which a glyph
+# is allowed to differ from the class
 PRECISION_STEPS = [(10, 10), (10, 30), (20, 30), (20, 100), (30, 30), (30, 100), (45, 100)]
 
 CLASS_LIMIT = 200
 
 
 class Grid:
-    """Сетка высот: от −0,6 до 1,5 кегельной, шаг — двухсотая"""
+    """Height grid: from −0.6 to 1.5 em, step — 1/200"""
     __slots__ = ("low", "high", "step")
 
     def __init__(self, upm):
@@ -135,9 +135,9 @@ class Grid:
 
 
 def x_height_of(master, robust=False):
-    """Рост строчных для кернинга: объявленный, иначе верх «x», иначе
-    половина кегля; `robust` — ещё и сверенный с медианой верхов букв
-    (поправка окна, `spacing.by_letters`)"""
+    """X-height for kerning: declared, otherwise top of `x`, otherwise
+    half the em; `robust` — also checked against the median of letter tops
+    (window correction, `spacing.by_letters`)"""
     рост = _declared_x_height(master)
     if robust:
         мера = _median_top(master, _НА_РОСТЕ)
@@ -189,15 +189,15 @@ def _shadow(край, наклон, шаг, левый):
 
 
 class KernShape:
-    """Знак глазами кернинга: края чернил на каждой высоте сетки и тени
-    выступов на каждый наклон закона"""
+    """Glyph as seen by kerning: ink edges at each grid height and overhang
+    shadows for each law slant"""
     __slots__ = ("advance", "kind", "left", "right", "L", "R", "SL", "SR", "rows",
                  "ink_low", "ink_high", "step", "lower", "cuts", "body_lo", "body_hi")
 
 
 def make_shape(edges, advance, grid, рост, law, наклон=0.0):
-    """Форма знака; нет чернил или нулевая ширина — None. `наклон` — сдвиг
-    курсива на единицу высоты: края выпрямляются по нему (`deskewed`)"""
+    """Glyph shape; no ink or zero width — None. `slant` — italic
+    shift per unit height: edges are deskewed by it (`deskewed`)"""
     if not advance > 0:
         return None
     профиль = deskewed(ink_profile(edges, grid.low, grid.high, grid.step), наклон)
@@ -242,7 +242,7 @@ def make_shape(edges, advance, grid, рост, law, наклон=0.0):
 
 
 def empty_shape(like):
-    """Знак без чернил той же сетки: пары с ним — ноль"""
+    """Glyph with no ink on the same grid: pairs with it — zero"""
     s = KernShape()
     s.advance = like.advance
     s.kind = LETTER
@@ -262,21 +262,21 @@ def empty_shape(like):
     return s
 
 
-# Запас над верхом правой строчной, выше которого чернила левой кармана не
-# образуют: 5 % кегля на сетке в двухсотую
+# Margin above the top of the right lowercase, above which the left glyph's ink forms
+# form: 5% of the em on a 1/200 grid
 OVERHANG_ROWS = 10
 
 
 def overhang_cut(л, п, law):
-    """Левый знак для закона кармана (поправка окна, вне исходного правила;
-    задача #3 на GitHub). В паре двух строчных чернила левой выше верха
-    правой (с запасом 5 % кегля) кармана не образуют: хвостик f над o, e, a
-    глаз видит отдельно от просвета между буквами, а закон закрывал карман
-    под ним, как под перекладиной T, и fo, fe, fa сходились. У 8 из 10
-    хорошо кернённых шрифтов эти пары — ноль, у правила было −9…−84 тысячных
-    (замер 23.10.2026). Прописная над строчной (To, Го, Fo) — как прежде.
-    Сторож зазора меряет по настоящим краям: выше верха правой он и так не
-    смотрит"""
+    """Left glyph for the pocket rule (window correction, outside the original rule;
+    issue #3 on GitHub). In a pair of two lowercase glyphs, ink of the left above the top
+    of the right (with a margin of 5% em) does not form a pocket: the tail of f over o, e, a
+    the eye sees separately from the gap between letters, but the rule closed the pocket
+    under it, as under the crossbar of T, and fo, fe, fa converged. In 8 out of 10
+    well-kerned fonts these pairs are zero, the rule had −9…−84 per thousand
+    (measured 23.10.2026). Capital over lowercase (To, Го, Fo) — as before.
+    The clearance guard measures by actual edges: above the top of the right it already does not
+    look"""
     if not (л.lower and п.lower and getattr(law, "lower_overhang", False)):
         return л
     предел = п.ink_high + OVERHANG_ROWS
@@ -314,11 +314,11 @@ def _cut(л, предел, наклоны):
 
 
 def overhang_cut_right(л, п, law):
-    """Правый знак для закона кармана — то же в зеркале: в паре двух
-    строчных чернила правой выше верха левой (с запасом 5 % кегля) кармана
-    не образуют. Завиток «д» в рукописном шрифте уходит влево высоко над
-    «у», и закон закрывал карман под ним: «уд» сходилась на −115 тысячных,
-    «д» наезжала на «у» (шрифт в духе Конашевича, 23.10.2026)"""
+    """The right glyph for the pocket rule is the same mirrored: in a pair of two
+    lowercase glyphs, the ink of the right one above the top of the left one (with a margin of 5% em) does not
+    form a pocket. The tail of «д» in a handwritten font goes left high above
+    «у», and the rule closed the pocket under it: «уд» converged to −115 per thousand,
+    «д» overlapped «у» (font in the spirit of Konashevich, 23.10.2026)"""
     if not (л.lower and п.lower and getattr(law, "lower_overhang", False)):
         return п
     предел = л.ink_high + OVERHANG_ROWS
@@ -357,8 +357,8 @@ def _cut_left(п, предел, наклоны):
 
 
 def _cut_below(ф, предел, справа, наклоны):
-    """Форма без строк ниже `предел` — у левого знака режется правый край
-    (`справа`), у правого — левый"""
+    """Shape without rows below `limit` — for the left glyph the right edge
+    is cut (`right`), for the right glyph — the left"""
     if справа:
         край = [x if i >= предел else -INF for i, x in enumerate(ф.R)]
         if max(край) == -INF:
@@ -391,16 +391,16 @@ def _cut_below(ф, предел, справа, наклоны):
 
 
 def below_cut(л, п, law):
-    """Формы для закона кармана без крючков под соседом (поправка окна, вне
-    исходного правила): у двух букв выносная одной, ушедшая ниже низа
-    другой (с запасом 5 % кегля) и в её сторону дальше тела своей буквы на
-    5 % кегля, кармана не образует. Крючок j уходит под соседа, и габарит
-    пары считался по нему: в nj, Pj, oj карман выходил шире, чем есть, и
-    закон стягивал пару на 20–76 тысячных, хотя у дизайнеров эти пары —
-    ноль, левое поле j уже отрицательное (Typedesigner на TypeDrawers,
-    24.10.2026; на девяти эталонах отход пар с j от дизайнера 24,8 → 4,6).
-    Хвосты g и y уходят влево не дальше 4 % — их пары как прежде: дизайнеры
-    кернят Tg как To, по верхней части. Сторож зазора — по настоящим краям"""
+    """Forms for the pocket law without hooks under neighbor (window correction, outside
+    the original rule): for two letters, the descender of one that went below the bottom
+    of the other (with a margin of 5% em) and toward it beyond its own letter's body by
+    5% em does not form a pocket. The hook of j goes under the neighbor, and the pair's
+    bounding box was calculated by it: in nj, Pj, oj the pocket came out wider than it is, and
+    the law tightened the pair by 20–76 per thousand, although for designers these pairs are
+    zero, the left sidebearing of j is already negative (Typedesigner on TypeDrawers,
+    24.10.2026; on nine references the deviation of pairs with j from the designer 24.8 → 4.6).
+    The tails of g and y go left no farther than 4%—their pairs as before: designers
+    kern Tg like To, by the upper part. Clearance guard—by actual edges"""
     if not getattr(law, "below_cut", False) or л.body_hi is None or п.body_hi is None:
         return л, п
     вынос = OVERHANG_ROWS * л.step
@@ -435,21 +435,21 @@ def needs_below_cut(л, п, law):
 
 
 def cut_pair(л, п, law):
-    """Обе формы для закона кармана со всеми срезами выступов"""
+    """Both shapes for the pocket law with all overhang cuts"""
     л, п = below_cut(л, п, law)
     return overhang_cut(л, п, law), overhang_cut_right(л, п, law)
 
 
 def closest(правый_край, левый_край, от, до):
-    """Ближайший просвет между правым краем левого знака и левым краем
-    правого по строкам от…до — в одинарной точности, как в исходной программе"""
+    """Nearest gap between the right edge of the left glyph and the left edge
+    of the right glyph across rows from…to — in single precision, as in the original program"""
     if от > до:
         return INF
     return f32(min(map(sub, левый_край[от:до + 1], правый_край[от:до + 1])))
 
 
 def pair_kind(л, п):
-    """Род пары: малый знак главнее буквы, низкий и верхний — среднего"""
+    """Pair kind: small glyph takes precedence over letter, low and top — over middle"""
     for вид in (LOW, HIGH, MIDDLE):
         if л == вид or п == вид:
             return вид
@@ -481,8 +481,8 @@ def floor_of(вид, neutral_pocket):
 
 
 def law_value(л, п, часть, номер, пол, upm):
-    """Закон кармана без сторожа: сколько закрыть кармана, в единицах
-    шрифта; общих высот нет — None"""
+    """Pocket law without the guard: how much of the pocket to close, in font
+    units; no common heights — None"""
     тысячная = float(upm) / 1000
     габарит = л.advance - л.right + п.left
     сТенью = л.advance + closest(л.SR[номер], п.SL[номер],
@@ -500,19 +500,19 @@ def law_value(л, п, часть, номер, пол, upm):
     return -часть.share * сверх * тысячная
 
 
-# Тело строки для сторожа: от базовой линии до роста строчных (капители у
-# прописных) с запасом 5 % кегля вверх и вниз
+# Row body for the guard: from the baseline to the x-height (cap height for
+# capitals) with a margin of 5% em up and down
 BODY_MARGIN = 0.05
 
 
 def body_raw(л, п, от, до):
-    """Просвет пары в теле строки (поправка окна, вне исходного правила):
-    сторож раздвигает две буквы, только если они сходятся между базовой
-    линией и ростом строчных или высотой прописных. Выносные и росчерки над
-    и под строкой заходят друг на друга, и дизайнеры их не раздвигают: у
-    хорошо кернённых шрифтов пары fb, fl, Qg, Qj — ноль, а правило давало
-    +40…+130; в рукописном шрифте нарочно сходятся «бд», «вд» (замер
-    23.10.2026). У знака не-буквы тела нет — просвет по всем строкам (None)"""
+    """Counter clearance in the body of the line (window correction, outside the original rule):
+    the guard separates two letters only if they approach between the baseline
+    and x-height or cap height. Ascenders and swashes above
+    and below the line overlap each other, and designers do not separate them: in
+    well-kerned fonts pairs fb, fl, Qg, Qj are zero, but the rule gave
+    +40…+130; in script fonts «бд», «вд» deliberately approach (measured
+    23.10.2026). A non-letter glyph has no body — counter for all lines (None)"""
     if л.body_hi is None or п.body_hi is None:
         return None
     lo = max(от, min(л.body_lo, п.body_lo))
@@ -524,8 +524,8 @@ def body_raw(л, п, от, до):
 
 
 def kernel(л, п, часть, номер, пол, law, upm, обычный, закон=None):
-    """Ядро меры: (число, запас до зазора). `закон` — закон кармана, уже
-    посчитанный по телу основы"""
+    """Measure core: (value, margin to clearance). `law` — pocket law, already
+    calculated for the base body"""
     тысячная = float(upm) / 1000
     k = закон if закон is not None else law_value(*cut_pair(л, п, law), часть, номер, пол, upm)
     if k is None:
@@ -588,11 +588,11 @@ def make_context(master, grid, рост, law, shape_of):
         if a is None or b is None:
             continue
         карманы.append(pocket(a, b, law) / тысячная)
-    # Пары тише обычного кармана не кернятся. Наибольший из образцов — как в
-    # правиле; медиана — поправка окна: у неровных акцидентных форм одна
-    # острая O задирала порог для всех пар (замер: 61,6 при медиане 25),
-    # и AT, LT оставались без кернинга. Медиана ближе к ручному кернингу
-    # на трёх шрифтах с неровными или засечными формами, у ровных — то же
+    # Pairs quieter than the usual pocket are not kerned. The largest of the samples — as in the
+    # rule; the median — a window correction: in uneven display shapes, one
+    # sharp O raised the threshold for all pairs (measured: 61.6 with a median of 25),
+    # and AT, LT were left without kerning. The median is closer to manual kerning
+    # in three fonts with uneven or serif shapes; in even ones — the same
     if not карманы:
         нейтральный = 0.0
     elif getattr(law, "neutral", NEUTRAL_MAX) == NEUTRAL_MEDIAN:
@@ -603,7 +603,7 @@ def make_context(master, grid, рост, law, shape_of):
 
 
 class KernMatrix:
-    """Кернинг всех пар мастера: строка — левый знак пары"""
+    """Kerning of all pairs of a master: row — left glyph of the pair"""
 
     def __init__(self, names, coded, digits, values, slack=None, clearance=0.0, collisions=None):
         self.names = names
@@ -612,8 +612,8 @@ class KernMatrix:
         self.values = values
         self.slack = slack or []
         self.clearance = clearance
-        # цифры, что сходятся через запятую, точку, двоеточие:
-        # [(цифра, знак, цифра, на сколько ближе зазора)] от худших
+        # figures that come together through comma, period, colon:
+        # [(figure, sign, figure, how much closer than clearance)] from the worst
         self.collisions = collisions or []
 
     @property
@@ -644,7 +644,7 @@ def _candidates(master, names):
 
 
 def _code_in_name(кусок):
-    """Код из имени вида «uni0306» или «u1F600», иначе None"""
+    """Code from a name like «uni0306» or «u1F600», otherwise None"""
     for приставка, длины in (("uni", (4,)), ("u", (4, 5, 6))):
         хвост = кусок[len(приставка):]
         if кусок.startswith(приставка) and len(хвост) in длины:
@@ -656,10 +656,10 @@ def _code_in_name(кусок):
 
 
 def nontext_glyphs(master):
-    """Знаки, что в тексте не стоят рядом с буквами (`is_nontext`): по
-    кодам, а у знаков без кода — по имени основы («acutecomb.case»,
-    «uni0306.cap»). Их пары с буквами не встречаются, а кернинг их раздувает
-    файл и забивает верх списка правок"""
+    """Glyphs that don't stand next to letters in text (`is_nontext`): by
+    codes, and for glyphs without a code — by the base name («acutecomb.case»,
+    «uni0306.cap»). Their pairs with letters don't occur, and kerning them bloats
+    the file and clogs the top of the edits list"""
     коды = master.codes_by_glyph
     вне = set()
     for i, свои in коды.items():
@@ -676,18 +676,18 @@ def nontext_glyphs(master):
 
 
 def slant_for(master, law):
-    """Сдвиг на единицу высоты для курсива (поправка окна, вне исходного
-    правила): карман и тени меряются вдоль наклона. Горизонтальная мера
-    раздувала карманы курсива в одну сторону: у десяти хорошо кернённых
-    курсивов AV, AW, AY выходили на 60–90 тысячных теснее, чем у дизайнера,
-    а VA, WA, YA — почти как у него (замер 23.10.2026). Просвет в строке
-    от выпрямления не меняется; у прямого шрифта — ноль"""
+    """Shift per unit of height for italic (window correction, outside the original
+    rule): pocket and shadows are measured along the slant. Horizontal measure
+    inflated italic pockets in one direction: in ten well-kerned
+    italics AV, AW, AY came out 60–90 thousandths tighter than the designer's,
+    and VA, WA, YA — almost like his (measured 23.10.2026). The counter in the line
+    doesn't change from straightening; in an upright font — zero"""
     return slant_of(getattr(master, "italic_angle", 0.0)) if getattr(law, "slant", False) else 0.0
 
 
 def matrix_names(master, law):
-    """Знаки, которые можно кернить: с чернилами и шириной, по коду, затем
-    по имени; с `law.skip_nontext` — без меток, отдельных акцентов и «_»"""
+    """Glyphs that can be kerned: with ink and width, by code, then
+    by name; with `law.skip_nontext` — without marks, separate accents and «_»"""
     grid = Grid(master.upm)
     рост = x_height_of(master, getattr(law, "robust_heights", False))
     вне = nontext_glyphs(master) if getattr(law, "skip_nontext", False) else ()
@@ -706,9 +706,9 @@ def _row(grid, y):
 
 
 def _letter_case(master, код, имя):
-    """Регистр буквы: "lower", "upper" или None (не буква или буква с
-    диакритикой: столкновение её акцента дизайнеры раздвигают — ďb, fì, ąj) —
-    по коду, у знака без кода — по имени основы"""
+    """Letter case: “lower”, “upper” or None (not a letter or a letter with
+    accents: designers space out its accent collision — ďb, fì, ąj) —
+    by code, for a glyph without a code — by the base name"""
     if код == MAXCODE:
         коды = master.codes_by_glyph
         куски = [к for к in имя.split(".")[0].split("_") if к]
@@ -727,7 +727,7 @@ def _letter_case(master, код, имя):
 
 
 def _lower_letter(master, код, имя):
-    """Строчная буква: по коду, у знака без кода — по имени основы
+    """Lowercase letter: by code, for a glyph without a code — by the base name
     («f.ss01», «f_f»)"""
     if код != MAXCODE:
         return is_letter(код) and is_lowercase(код)
@@ -742,8 +742,8 @@ def _lower_letter(master, код, имя):
 
 
 def make_matrix(master, law, names=None, progress=None):
-    """Матрица всех пар мастера. `names` — общий
-    список знаков на все мастера; знак без формы на этом мастере — пустой"""
+    """Matrix of all pairs of a master. `names` — a shared
+    list of glyphs for all masters; a glyph without a shape on this master — empty"""
     grid = Grid(master.upm)
     рост = x_height_of(master, getattr(law, "robust_heights", False))
     кандидаты = _candidates(master, names)
@@ -795,8 +795,8 @@ def make_matrix(master, law, names=None, progress=None):
     полы = [floor_of(вид, свойства.neutral_pocket) for вид in KINDS]
     upm = master.upm
 
-    # знак с диакритикой, у которого тело в строке то же, что у основы,
-    # кернится законом основы с поправкой на место тела
+    # accented glyph whose body in the line is the same as the base,
+    # kerned by the base's law with a correction for the body's position
     индекс = {}
     for j, имя in enumerate(имена):
         индекс.setdefault(имя, j)
@@ -835,12 +835,12 @@ _F32 = Struct("f")
 
 
 def _pairs(знаки, цифры, тела, поправки, части, полы, law, upm, обычный, progress=None):
-    """Все пары матрицы: `kernel` и `law_value`, развёрнутые в один цикл.
+    """All pairs of the matrix: `kernel` and `law_value`, unrolled into one loop.
 
-    Числа те же, что у `kernel` пара за парой (сторож —
-    `test_kerning.FastLoopTest`): действия и их порядок повторены дословно,
-    убраны только вызовы функций и поиски по атрибутам — на шрифте в две
-    тысячи знаков это четыре миллиона пар"""
+    The numbers are the same as `kernel` pair by pair (guard —
+    `test_kerning.FastLoopTest`): actions and their order are repeated verbatim,
+    only function calls and attribute lookups are removed — on a font of two
+    thousand glyphs this is four million pairs"""
     n = len(знаки)
     значения = [0] * (n * n)
     сторож = [INT16_MAX] * (n * n)
@@ -858,9 +858,9 @@ def _pairs(знаки, цифры, тела, поправки, части, по�
     по_телу = bool(getattr(law, "guard_body", False))
     тела_строки = [(ф.body_lo, ф.body_hi) for ф in знаки]
     законы_основ = {}
-    # пропорциональные цифры кернятся и между собой (поправка окна, вне
-    # исходного правила: там пары цифр не кернятся никогда — цифры считаются
-    # табличными); табличные (одной ширины) — по-прежнему нет
+    # proportional figures are kerned among themselves (window correction, outside
+    # the original rule: there, figure pairs are never kerned — figures are considered
+    # tabular); tabular (same width) — still no
     снизу = bool(getattr(law, "below_cut", False))
     цифры_вместе = bool(getattr(law, "figure_pairs", False)) \
         and len({знаки[i].advance for i in range(n) if цифры[i]}) > 1
@@ -887,8 +887,8 @@ def _pairs(знаки, цифры, тела, поправки, части, по�
             тело_п = тела[п]
             k = None
             if тело_л >= 0 or тело_п >= 0:
-                # знак с диакритикой — законом основы; закон пары основ
-                # один на все её знаки с метками — считается раз
+                # accented glyph — by the base's law; the law of the base pair
+                # one for all its accented glyphs — calculated once
                 а = тело_л if тело_л >= 0 else л
                 б = тело_п if тело_п >= 0 else п
                 ключ = а * n + б
@@ -902,18 +902,18 @@ def _pairs(знаки, цифры, тела, поправки, части, по�
                 if k is not None:
                     k = k + поправки[л * 2] + поправки[п * 2 + 1]
             if k is None and снизу and needs_below_cut(фл, знаки[п], law):
-                # выносные ниже низа соседа (`below_cut`) — общим путём
+                # descenders below the neighbor's bottom (`below_cut`) — the common way
                 часть, номерЧ = части[вид_пары]
                 k = law_value(*cut_pair(фл, знаки[п], law), часть, номерЧ, полы[вид_пары], upm)
                 if k is None:
                     continue
             if k is None:
-                # закон кармана (`law_value`)
+                # pocket law (`law_value`)
                 доля, мёртвая, номер = законы[вид_пары]
                 SR, габарит, верх = SR_л[номер], габарит_л, верх_л
                 SL, левый, верхП = SL_п[номер], левый_п, верх_п
                 if срезать and строчные[п]:
-                    # хвостик строчной над строчной (`overhang_cut`, `overhang_cut_right`)
+                    # lowercase tail over lowercase (`overhang_cut`, `overhang_cut_right`)
                     if верх_л > верх_п + OVERHANG_ROWS:
                         ф = overhang_cut(фл, знаки[п], law)
                         SR, габарит, верх = ф.SR[номер], ширина - ф.right, ф.ink_high
@@ -939,7 +939,7 @@ def _pairs(знаки, цифры, тела, поправки, части, по�
                     k = -доля * сверх * тысячная
             if k is None:
                 continue
-            # сторож зазора (`kernel`)
+            # clearance guard (`kernel`)
             от = низ_л if низ_л > низ_п else низ_п
             до = верх_л if верх_л < верх_п else верх_п
             if от <= до:
@@ -949,7 +949,7 @@ def _pairs(знаки, цифры, тела, поправки, части, по�
                 сырое = INF
             тело = сырое
             if по_телу and тело_hi_л is not None and тела_строки[п][1] is not None:
-                # сторож — только за сход в теле строки (`body_raw`)
+                # guard — only for collision in the line body (`body_raw`)
                 lo_п, hi_п = тела_строки[п]
                 lo = max(от, min(тело_lo_л, lo_п))
                 hi = min(до, max(тело_hi_л, hi_п))
@@ -975,15 +975,15 @@ def _pairs(знаки, цифры, тела, поправки, части, по�
 
 
 def adjust_values(matrix, round_to=1, max_tight=None, max_loose=None):
-    """Значения пар по выбору пользователя, до сборки классов.
+    """Pair values by user choice, before building classes.
 
-    `round_to` — шаг: число встаёт на кратное шагу в сторону разрядки
-    (−13 при шаге 5 — −10, +13 — +15), чтобы округление не сжало пару
-    ближе сторожа зазора. `max_tight` — пара не сжимается сильнее этого
-    (в единицах шрифта). `max_loose` — сторож зазора не раздвигает пару
-    сильнее этого: хвост Q над нижним выносным Д у тестового шрифта давал
-    +533. Чернила такой пары сходятся ближе зазора — запас пары ноль, и
-    классы её не сжимают"""
+    `round_to` — step: the value snaps to a multiple of the step toward looser
+    (−13 at step 5 becomes −10, +13 becomes +15), so rounding doesn't tighten a pair
+    closer than the clearance guard. `max_tight` — a pair is never tightened more than this
+    (in font units). `max_loose` — the clearance guard never loosens a pair
+    more than this: the tail of Q over a descender of Cyrillic D in the test font gave
+    +533. The ink of such a pair comes closer than the clearance — the pair's reserve is zero, and
+    classes don't tighten it"""
     if round_to <= 1 and not max_tight and not max_loose:
         return matrix
     значения, запасы = matrix.values, matrix.slack
@@ -1002,9 +1002,9 @@ def adjust_values(matrix, round_to=1, max_tight=None, max_loose=None):
     return matrix
 
 
-# Пороги для цифр со знаками: просвет пары (с кернингом) в долях просвета
-# между штамбами «nn», верхняя четверть по замерам выверенных шрифтов:
-# знак → цифра, цифра → знак
+# Thresholds for figures with signs: pair counter (with kerning) as a share of the counter
+# between the stems of «nn», upper quartile by measurements of refined fonts:
+# sign → figure, figure → sign
 NUMBER_LIMITS = {
     0x2E: (1.25, 1.27), 0x2C: (1.18, 1.30), 0x3A: (1.13, 1.28), 0x3B: (1.13, 1.28),
     0x2D: (1.83, 1.26), 0x2013: (1.76, 1.13), 0x2014: (1.82, 1.28), 0x2F: (1.07, 1.17),
@@ -1012,28 +1012,28 @@ NUMBER_LIMITS = {
 }
 
 
-# Знаки внутри чисел: 7,4 · 3.5 · 12:30
+# Signs inside numbers: 7,4 · 3.5 · 12:30
 NUMBER_SEPARATORS = (0x2C, 0x2E, 0x3A)
 
 
 def number_separators(значения, запасы, n, знаки, коды, цифры, зазор, mode=FIGURES_RULE):
-    """Цифры с запятой, точкой и двоеточием — выбор пользователя, вне
-    исходного правила. Правило подтягивает такие пары по одной (у
-    тестового шрифта «7,» — −362), и в числе «7,4» цифры через запятую наезжают
-    друг на друга.
+    """Figures with comma, period and colon — user choice, outside
+    the original rule. The rule pulls such pairs one by one (in
+    the test font «7,» — −362), and in the number «7,4» the figures through the comma collide
+    with each other.
 
-    `FIGURES_SAFE` — «знак + цифра» не кернится в минус: цифра справа не
-    нависает над знаком (у тестового шрифта «,4» было −98, и четвёрка
-    накрывала запятую; наборные шрифты эту пару не кернят — между запятой
-    и цифрой у них 65–88 тысячных). Затем «цифра + знак» ослабляется ровно
-    настолько, чтобы цифры через знак стояли не ближе, чем стояли бы рядом
-    без знака (знак не отнимает места у числа), и не ближе зазора, — не
-    дальше нуля: знак препинания держится за цифру слева («1917,» остаётся
-    подтянутой). Одного зазора мало — замер: «7,4» с ним выходит слипшимся.
-    `FIGURES_OFF` — эти пары не кернятся.
+    `FIGURES_SAFE` — «sign + figure» is not kerned negative: the figure on the right doesn't
+    overhang the sign (in the test font «,4» was −98, and the four
+    covered the comma; text fonts don't kern this pair — between comma
+    and figure they have 65–88 thousandths). Then «figure + sign» is weakened exactly
+    enough so that figures through the sign stand no closer than they would stand side by side
+    without the sign (the sign doesn't take space from the number), and no closer than clearance, —
+    no looser than zero: the punctuation mark holds onto the figure on the left («1917,» remains
+    pulled). Clearance alone is not enough — measured: «7,4» with it comes out stuck together.
+    `FIGURES_OFF` — these pairs are not kerned.
 
-    Ответ — оставшиеся столкновения [(цифра, знак, цифра, глубина)] по
-    номерам знаков, от худших (глубина — на сколько единиц ближе зазора)"""
+    Answer — remaining collisions [(figure, sign, figure, depth)] by
+    glyph numbers, from the worst (depth — how many units closer than clearance)"""
     цифрыИ = [i for i in range(n) if цифры[i]]
     знакиИ = [i for i in range(n) if коды[i] in NUMBER_SEPARATORS]
     if not цифрыИ or not знакиИ:
@@ -1072,9 +1072,9 @@ def number_separators(значения, запасы, n, знаки, коды, �
                     новое = min(0, значения[к] + int(math.ceil(нехватка)))
                     if новое > значения[к]:
                         значения[к] = новое
-    # запас до сторожа — ноль у всех пар цифр с этими знаками: класс не
-    # вправе поджать их сильнее (иначе сборка классов возвращала «7,» к
-    # −166 при −130 по замеру); правленые без режима — не бывает
+    # reserve to the guard — zero for all pairs of figures with these signs: the class is not
+    # allowed to tighten them more (otherwise class assembly returned «7,» to
+    # −166 at −130 by measurement); edited without the mode — never happens
     if mode in (FIGURES_SAFE, FIGURES_OFF):
         for р in знакиИ:
             for ц in цифрыИ:
@@ -1097,14 +1097,14 @@ def number_separators(значения, запасы, n, знаки, коды, �
 
 
 def marks_apart(значения, запасы, n, знаки, зазор, порог):
-    """Знаки препинания на разной высоте — кавычка и запятая, дефис и
-    точка — не заходят друг под друга: поправка окна, вне исходного
-    правила. Общих высот у такой пары нет, сторож зазора её не видит, и
-    закон кармана тянет её, пока не упрётся тень: у тестового шрифта «’,» —
-    −192, запятая встаёт под кавычку. Наборные шрифты держат между ними
-    37–85 тысячных. Здесь пара сходится не ближе зазора между рамками
-    чернил по горизонтали; раздвигать не раздвигает. Буквы не трогаются:
-    кавычка над «л» — дело вкуса, у хороших шрифтов бывает"""
+    """Punctuation at different heights — quote and comma, hyphen and
+    period — don't overlap: a window correction, outside the original
+    rule. Such a pair has no common heights, the clearance guard doesn't see it, and
+    the pocket law pulls it until the shadow hits: in the test font «',» is
+    −192, the comma tucks under the quote. Text fonts keep between them
+    37–85 per thousand em. Here the pair comes no closer than the clearance between the ink
+    bounding boxes horizontally; it doesn't push apart. Letters are not touched:
+    a quote over «l» is a matter of taste, good fonts vary"""
     метки = [i for i in range(n) if знаки[i].kind != LETTER]
     for л in метки:
         фл = знаки[л]
@@ -1122,19 +1122,19 @@ def marks_apart(значения, запасы, n, знаки, зазор, по�
                     v = 0
                 значения[к] = v
             if v < 0:
-                # класс не вправе поджать пару сильнее
+                # the class is not allowed to tighten the pair more
                 запасы[к] = clamp16(int(max(0, габарит + v - зазор) // 1))
 
 
-# зазор «охвата»: чернила соседа заходят за край знака меньше чем на 2 %
-# кегля — не охват (шершавые контуры, касания засечек)
+# «overhang» clearance: the neighbor's ink goes beyond the glyph's edge by less than 2%
+# em — not the span (rough contours, serif touches)
 ENCLOSURE_GAP = 0.02
 
 
 def _enclosure_rows(ф, от, до):
-    """Края знака в теле строки и что над и под каждой строкой: для правого
-    края — меньший из максимумов выше и ниже (докуда знак обнимает строку
-    с обеих сторон), для левого — больший из минимумов"""
+    """The glyph's edges in the line body and what's above and below each line: for the right
+    edge — the smaller of the maxima above and below (how far the glyph embraces the line
+    from both sides), for the left — the larger of the minima"""
     R = ф.R[от:до + 1]
     L = ф.L[от:до + 1]
     k = len(R)
@@ -1166,19 +1166,19 @@ def _enclosure_rows(ф, от, до):
 
 
 def stop_enclosure(значения, запасы, n, знаки, от, до, upm, порог):
-    """Стоп «охвата» (поправка окна, вне исходного правила; аксиома L-14 в
-    диссертации Н. Уиллиса): кернинг не задвигает знак так, чтобы часть его
-    оказалась зажата чернилами соседа и сверху, и снизу в теле строки —
-    дефис в развилке k, x, Ж, скобка у J. Сторож зазора такого не видит:
-    в одной строке чернила не сходятся. Пара слабеет ровно до границы, где
-    охвата нет, раздвигать не раздвигает. Опыт на 56 шрифтах 24.10.2026:
-    пар с охватом 3 899 → 1 338 (остаток — в рисунке и полях самих знаков),
-    ровность белого частых пар не меняется"""
+    """Stop “enclosure” (window correction, outside the original rule; axiom L-14 in
+    N. Willis's dissertation): kerning does not push a glyph so that part of it
+    is trapped by the neighbor's ink both above and below within the line body —
+    hyphen in the fork of k, x, Ж, bracket at J. Clearance guard does not see this:
+    in one line the ink does not converge. Pair weakens exactly to the boundary where
+    there is no enclosure, does not push apart. Test on 56 fonts 24.10.2026:
+    pairs with enclosure 3,899 → 1,338 (remainder — in the outline and sidebearings of the glyphs themselves),
+    evenness of white in frequent pairs does not change"""
     if до < от:
         return
     зазор = ENCLOSURE_GAP * upm
     края = [_enclosure_rows(ф, от, до) for ф in знаки]
-    # грубые границы, чтобы не мерить пары, где охвата не может быть
+    # rough boundaries so as not to measure pairs where there can be no embrace
     макс_обнимает = [max(к[2]) for к in края]
     макс_R = [max(к[0]) for к in края]
     мин_L = [min(к[1]) for к in края]
@@ -1215,12 +1215,12 @@ def stop_enclosure(значения, запасы, n, знаки, от, до, up
                     v = 0
                 значения[к] = v
             if v < 0:
-                # класс не вправе поджать пару обратно в охват
+                # a class may not push a pair back into an embrace
                 запасы[к] = min(запасы[к], clamp16(int(max(0.0, v - предел) // 1)))
 
 
 def _number_marks(значения, запасы, n, знаки, коды, цифры, master, рост, law):
-    """Пары «цифра + знак» и «знак + цифра»"""
+    """Pairs “figure + sign” and “sign + figure”"""
     эталон = next((master.glyph(к) for к in (0x6E, 0x43D, 0x48) if master.glyph(к) is not None), None)
     if эталон is None:
         return
@@ -1260,18 +1260,18 @@ def _number_marks(значения, запасы, n, знаки, коды, ци�
             подтянуть(з, ц, предел[0])
 
 
-# ── классы по значениям ──
+# ── classes by values ──
 
 def _clusters(ряды, n, допуск, бюджет, тихо, предел, progress=None):
-    """Жадная сборка классов в порядке шрифта:
-    знак идёт к образцу, с которым у него меньше всего пар, расходящихся
-    больше чем на допуск, если таких не больше бюджета; иначе — новый класс.
+    """Greedy class assembly in font order:
+    a glyph goes to the sample with which it has the fewest pairs differing
+    by more than the tolerance, if there are no more than the budget; otherwise — a new class.
 
-    Счёт расходящихся пар — кусками, встроенными средствами Python, а
-    столбцы, где ряды разнятся, идут вперёд: счёт раньше доходит до порога
-    и обрывается. Ответ от этого не меняется — тот, у кого чужих меньше
-    порога, досчитывается целиком. `progress(знак, n)` — ход (бросит
-    исключение — сборка прервётся)"""
+    Counting differing pairs — in chunks, with Python built-ins, and
+    columns where rows differ go first: the count reaches the threshold
+    sooner and breaks. The answer doesn't change — the one with fewer strangers
+    below the threshold is counted in full. `progress(glyph, n)` — progress (will throw
+    an exception — assembly will stop)"""
     класс = [-1] * n
     представители = []
     if n == 0:
@@ -1369,8 +1369,8 @@ class _Compression:
 
 
 def compress(матрицы, тихо, видно, бюджет, progress=None):
-    """Сжатие в классы — общие для всех мастеров, числа по каждому:
-    значение класса — медиана его пар на этом мастере"""
+    """Compression into classes — shared by all masters, values per master:
+    class value — the median of its pairs on this master"""
     м = матрицы[0]
     n = м.n
     классы = group_by_values(матрицы, тихо, видно - 1, бюджет, progress)
@@ -1396,7 +1396,7 @@ def compress(матрицы, тихо, видно, бюджет, progress=None):
                 мед = ряд[len(ряд) // 2]
                 ряд_значений[a * R + b] = мед if abs(мед) >= тихо else 0
         значения.append(ряд_значений)
-    # пара выбилась из класса хоть на одном мастере на точность записи
+    # pair fell out of the class on at least one master by the write precision
     свои = frozenset(range(-(видно - 1), видно)).__contains__
     нули = [0] * n
     ряды_классов = [[[зн[a * R + нп] if нп >= 0 else 0 for нп in номерП] for a in range(L)]
@@ -1416,7 +1416,7 @@ def compress(матрицы, тихо, видно, бюджет, progress=None):
 
 
 def named_pair(values, classes, slack, half_clearance, digits, coded, видно):
-    """Пишется ли пара поимённо и насколько важна: (ярус, вес) или None"""
+    """Whether a pair is written by name and how important: (tier, weight) or None"""
     нули = False
     сжата = False
     отход = 0
@@ -1432,9 +1432,9 @@ def named_pair(values, classes, slack, half_clearance, digits, coded, видно
 
 
 class KernPlanVariable:
-    """Кернинг на все мастера: классы одни, числа по мастерам.
-    `cells` — ключ левый·65536 + правый → числа по мастерам;
-    `pairs` — «левый|правый» → числа по мастерам"""
+    """Kerning for all masters: classes shared, values per master.
+    `cells` — key left·65536 + right → values per master;
+    `pairs` — “left|right” → values per master"""
 
     def __init__(self, weights, left_class, right_class, cells, pairs, precision, truncated,
                  left_members=None, right_members=None):
@@ -1447,7 +1447,7 @@ class KernPlanVariable:
         self.truncated = truncated
         self.left_members = left_members or {}
         self.right_members = right_members or {}
-        self.kept_pairs = 0   # пар знаков с меткой, оставленных прежними (`keep_pairs`)
+        self.kept_pairs = 0   # glyph pairs with a mark, left as they were (`keep_pairs`)
 
     def value(self, left, right, w):
         своё = self.pairs.get(left + "|" + right)
@@ -1462,12 +1462,12 @@ class KernPlanVariable:
 
 
 def plan_variable(матрицы, веса, upm, rule=None, reserved=0, progress=None):
-    """Классы на все мастера и числа по мастерам.
-    `progress(текст)` — ход (бросит исключение — расчёт прервётся)"""
+    """Classes for all masters and values per master.
+    `progress(text)` — progress (will throw an exception — calculation will stop)"""
     rule = rule or KernRule()
     м = матрицы[0]
     if any(мат.names != м.names for мат in матрицы):
-        raise ValueError("знаки мастеров разошлись — кернинг по мастерам не сводится")
+        raise ValueError("the masters have different glyph sets — kerning cannot be combined across them")
     n, W = м.n, len(матрицы)
     кегль = float(upm)
 
@@ -1480,7 +1480,7 @@ def plan_variable(матрицы, веса, upm, rule=None, reserved=0, progress
     for ступень in rule.steps():
         точность = max(rule.visible, ступень[0])
         def ход(знак, всего, точность=точность):
-            progress("кернинг: классы, точность %g — знак %d из %d" % (точность, знак, всего))
+            progress("kerning: classes, precision %g — glyph %d of %d" % (точность, знак, всего))
 
         вариант = compress(матрицы, тихо, единицы(точность), max(4, n * W // ступень[1]),
                            ход if progress is not None else None)
@@ -1496,7 +1496,7 @@ def plan_variable(матрицы, веса, upm, rule=None, reserved=0, progress
     исключения = []
     for л in range(n):
         if progress is not None and л % 64 == 0:
-            progress("кернинг: пары знаков — знак %d из %d" % (л, n))
+            progress("kerning: glyph pairs — glyph %d of %d" % (л, n))
         нл = номерЛ[л]
         for п in range(n):
             нп = номерП[п]
@@ -1528,7 +1528,7 @@ def plan_variable(матрицы, веса, upm, rule=None, reserved=0, progress
 
 
 def _pair_keys(names, only):
-    """Пары имён: все n×n или, с `only`, — хотя бы с одним из `only`"""
+    """Name pairs: all n×n or, with `only`, — at least one from `only`"""
     if not only:
         for л in names:
             for п in names:
@@ -1550,15 +1550,15 @@ def _glyph_pairs(кандидаты, limit):
 
 
 def merge_pairs(plan, names, coded, covered, limit=None, only=None):
-    """Пары для «дописать к своему»: из расчёта — только те, у которых в
-    шрифте нет своего числа ни на одном мастере (ни парой знаков, ни
-    классами); свой кернинг остаётся как был. Пишутся парами знаков.
+    """Pairs for “add to existing”: from calculation — only those that have
+    no value in the font on any master (neither as glyph pairs nor as
+    classes); existing kerning remains as it was. Written as glyph pairs.
 
-    `covered(левый, правый)` — есть ли у пары своё число; `coded` — имя →
-    есть ли у знака код; `only` — набор имён: пары хотя бы с одним из них.
-    Ответ — ({«левый|правый»: [числа по мастерам]}, сколько не влезло в
-    предел). Порядок важности — как у записи: пары знаков с кодом, затем
-    по наибольшему числу"""
+    `covered(left, right)` — does the pair have its own value; `coded` — name →
+    does the glyph have a code; `only` — set of names: pairs with at least one of them.
+    Result — ({«left|right»: [values by masters]}, how many didn't fit the
+    limit). Order of importance — as in writing: glyph pairs with code, then
+    by largest value"""
     W = len(plan.weights)
     кандидаты = []
     for л, п in _pair_keys(names, only):
@@ -1571,13 +1571,13 @@ def merge_pairs(plan, names, coded, covered, limit=None, only=None):
 
 
 def replace_pairs(plan, names, coded, old_value, only, limit=None):
-    """Пары для «заменить» у выделенных знаков: каждая пара хотя бы с одним
-    из `only`, у которой расчёт расходится с тем, что стоит в шрифте, —
-    парой знаков с числами расчёта (и с нулём, если расчёт пару снимает:
-    так ноль перебивает прежние классы). Прочий кернинг не трогается.
+    """Pairs for “replace” for selected glyphs: each pair with at least one
+    from `only`, where the calculation differs from what's in the font, —
+    as a glyph pair with the calculation's values (and with zero if the calculation removes the pair:
+    so zero overrides the old classes). The rest of the kerning is left alone.
 
-    `old_value(левый, правый, w)` — число пары в шрифте на мастере w.
-    Ответ — как у `merge_pairs`; важнее пары с наибольшей разницей"""
+    `old_value(left, right, w)` — the pair's value in the font on master w.
+    Answer — as in `merge_pairs`; pairs with the largest difference are more important"""
     W = len(plan.weights)
     кандидаты = []
     for л, п in _pair_keys(names, only):
@@ -1592,8 +1592,8 @@ def replace_pairs(plan, names, coded, old_value, only, limit=None):
 
 
 def with_overrides(plan, overrides):
-    """План с парами, выставленными рукой поверх (`{«л|п»: [числа]}`) —
-    так снятая в окне пара пишется прежним числом"""
+    """Plan with manually set pairs on top (`{“left|right”: [numbers]}`) —
+    a pair captured in the window this way is written with the previous number"""
     if not overrides:
         return plan
     пары = dict(plan.pairs)
@@ -1605,14 +1605,14 @@ def with_overrides(plan, overrides):
 
 
 def keep_pairs(plan, kept, names, old):
-    """План, в котором кернинг знаков `kept` остаётся как в шрифте: они
-    выходят из классов (опустевший класс уходит вместе со своими ячейками),
-    их пары расчёта снимаются, а прежние числа ставятся парами знаков там,
-    где хоть на одном мастере не ноль, — знак вне классов и пар и так даёт
-    ноль. `names` — все знаки шрифта, `old` — прежний кернинг по мастерам
-    (объекты с `value`). Расчёт для остальных не меняется: знаки `kept` в
-    нём участвуют (в опорных парах HO, no — тоже). Эти пары обязательны,
-    предел пар их не режет; сколько их — `kept_pairs` ответа"""
+    """Plan in which the kerning of `kept` glyphs stays as in the font: they
+    leave the classes (an emptied class goes away with its cells),
+    their calculated pairs are removed, and the old values are set as glyph pairs where
+    at least one master is non-zero — a glyph outside classes and pairs gives
+    zero anyway. `names` — all glyphs in the font, `old` — old kerning per master
+    (objects with `value`). The calculation for the rest doesn't change: `kept` glyphs
+    participate in it (in the reference pairs HO, no — too). These pairs are mandatory,
+    the pair limit doesn't cut them; how many there are — `kept_pairs` in the answer"""
     kept = set(kept)
     if not kept:
         return plan
@@ -1645,15 +1645,15 @@ def keep_pairs(plan, kept, names, old):
 
 
 def estimate_size(plan):
-    """Сколько примерно займёт кернинг одного мастера в файле, байт: пары
-    знаков ~3 байта, ячейка классов ~2 (замер по выгрузкам трёх шрифтов
-    на 180–2800 знаков, 22.10.2026)"""
+    """Roughly how much kerning for one master will take in the file, bytes: glyph
+    pairs ~3 bytes, class cell ~2 (measured from exports of three fonts
+    with 180–2800 glyphs, 22.10.2026)"""
     return 2000 + 3 * len(plan.pairs) + 2 * len(plan.left_members) * len(plan.right_members)
 
 
 def class_names(plan, taken=()):
-    """Имена классов — по первому знаку: «L_A», «R_O»; занятые имена
-    классов шрифта обходятся"""
+    """Class names — by the first glyph: “L_A”, “R_O”; occupied class names
+    in the font are avoided"""
     def назвать(состав, приставка):
         имена, занято = {}, set(taken)
         for номер, знаки in sorted(состав.items()):

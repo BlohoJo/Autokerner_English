@@ -1,13 +1,13 @@
-"""Сверка шрифта, выгруженного из FontLab после записи, с расчётом.
+"""Check a font exported from FontLab after writing against the calculation.
 
-    python3 tools/verify_export.py исходник.otf выгрузка.otf
+    python3 tools/verify_export.py source.otf export.otf
 
-Расчёт повторяется по исходнику (fontTools, точки без округления — как
-мерит мост FontLab), выгрузка читается как готовый файл: кернинг каждой
-пары знаков по правилам OpenType (`gpos_kerning.py`), ширина и сдвиг
-рисунка каждого знака. Знаки сопоставляются по коду Юникода: выгрузка
-FontLab даёт им «производственные» имена (Iocyrillic → uni0401).
-Только для одного мастера.
+The calculation is repeated from the source (fontTools, points without rounding — as
+the FontLab bridge measures), the export is read as a compiled file: kerning of each
+glyph pair by OpenType rules (`gpos_kerning.py`), width and outline shift
+of each glyph. Glyphs are matched by Unicode code: FontLab export gives them
+“production” names (Iocyrillic → uni0401).
+Only for one master.
 """
 
 import os
@@ -54,15 +54,15 @@ def verify(source_path, export_path):
             ширина = итог.space[0]
         r0, r1 = contours_rect(g.contours), contours_rect(h.contours)
         if h.advance != ширина:
-            поля.append((g.name, "ширина", h.advance, ширина))
+            поля.append((g.name, "width", h.advance, ширина))
         if r0 and r1 and abs(r1[0] - (r0[0] + dx)) > 0.51:
-            поля.append((g.name, "сдвиг", round(r1[0] - r0[0], 2), dx))
-    print("пар знаков проверено %d, расходится %d %s" % (len(имена) ** 2, len(пары), пары[:6]))
-    print("знаков проверено %d из %d, поля расходятся %d %s" % (
+            поля.append((g.name, "shift", round(r1[0] - r0[0], 2), dx))
+    print("glyph pairs checked %d, differs %d %s" % (len(имена) ** 2, len(пары), пары[:6]))
+    print("glyphs checked %d of %d, sidebearings differ %d %s" % (
         len(имена), len(исходник.glyphs), len(поля), поля[:6]))
     без_пары = [g.name for g in исходник.glyphs if g.name not in имя]
     if без_пары:
-        print("не сопоставлены:", без_пары[:20])
+        print("not matched:", без_пары[:20])
     return len(пары) + len(поля)
 
 

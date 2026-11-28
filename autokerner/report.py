@@ -1,10 +1,10 @@
-"""«Было / станет»: что расчёт поменяет в шрифте — числами и таблицами.
+"""“Was / will be”: what the calculation will change in the font — in numbers and tables.
 
-Без FontLab: на вход — итог расчёта (`auto.AutoResult`) и прежний кернинг
-мастеров (любой объект с `value(левый, правый)`, `count`, `classes`).
+Without FontLab: input — calculation result (`auto.AutoResult`) and old kerning
+of masters (any object with `value(left, right)`, `count`, `classes`).
 """
 
-# Пары, по которым кернинг судят глазами (контрольные пары исходной программы)
+# Pairs by which kerning is judged by eye (control pairs of the source program)
 CONTROL_PAIRS = [
     ("A", "V"), ("A", "W"), ("A", "T"), ("A", "Y"), ("F", "a"), ("L", "T"),
     ("P", "a"), ("T", "a"), ("T", "o"), ("V", "a"), ("W", "a"), ("Y", "o"),
@@ -15,7 +15,7 @@ CONTROL_PAIRS = [
     ("Г", "."), ("L", "’"), ("!", "»"),
 ]
 
-# Сколько пар перебирать для «крупнейших изменений» — дальше выборка мастеров
+# How many pairs to iterate for "largest changes" — beyond that a sample of masters
 PAIR_BUDGET = 4000000
 
 
@@ -28,13 +28,13 @@ class SpacingChange:
 
 
 class Report:
-    """Числа окна «было / станет».
+    """Numbers of the “was / will be” window.
 
-    `spacing` — правки полей (`SpacingChange`) всех мастеров, от крупных;
-    `space` — [(мастер, было, станет)]; `kern_before` — [(мастер, пар,
-    классов)]; `kern_after` — числа новой записи; `control` — контрольные
-    пары [(текст, [(было, станет) по мастерам])]; `pair_changes` —
-    крупнейшие изменения пар [(левый, правый, мастер, было, станет)]."""
+    `spacing` — sidebearing edits (`SpacingChange`) of all masters, from large;
+    `space` — [(master, was, will be)]; `kern_before` — [(master, pairs,
+    classes)]; `kern_after` — numbers of the new writing; `control` —
+    control pairs [(text, [(was, will be) by masters])]; `pair_changes` —
+    largest pair changes [(left, right, master, was, will be)]."""
 
     def __init__(self):
         self.masters = []
@@ -49,15 +49,15 @@ class Report:
 
 
 def build(masters, result, old_kerning, top=25, after=None):
-    """`masters` — мастера расчёта; `old_kerning` — по мастерам, объекты
-    с `value`, `count`, `classes`; `after(w)` — число пары после записи на
-    мастере w, `value(левый, правый)` (по умолчанию — план расчёта: так
-    при записи целиком)"""
+    """`masters` — calculation masters; `old_kerning` — by masters, objects
+    with `value`, `count`, `classes`; `after(w)` — pair value after writing on
+    master w, `value(left, right)` (by default — calculation plan: as
+    when writing entirely)"""
     отчёт = Report()
     отчёт.masters = [m.label for m in masters]
     отчёт.glyphs = len(masters[0].glyphs) if masters else 0
 
-    # ── поля ──
+    # ── sidebearings ──
     for w, план in enumerate(result.plans):
         for имя in result.spacing:
             знак = план.item(имя)
@@ -72,13 +72,13 @@ def build(masters, result, old_kerning, top=25, after=None):
     отчёт.spacing.sort(key=lambda п: (-п.size, п.name, п.master))
     отчёт.spacing_glyphs = len(result.spacing)
 
-    # ── пробел ──
+    # ── word space ──
     for w, m in enumerate(masters):
         if w in result.space:
             i = m.glyph(0x20)
             отчёт.space.append((m.label, m.advance(i) if i is not None else None, result.space[w]))
 
-    # ── кернинг ──
+    # ── kerning ──
     k = result.kern
     for w, m in enumerate(masters):
         отчёт.kern_before.append((m.label, old_kerning[w].count, old_kerning[w].classes))
@@ -103,7 +103,7 @@ def build(masters, result, old_kerning, top=25, after=None):
                for w in range(len(masters))]
         отчёт.control.append((л + п, ряд))
 
-    # крупнейшие изменения — среди знаков с кодом, что есть в новом кернинге
+    # largest changes — among glyphs with a code that are in the new kerning
     кернятся = set(k.left_class) | set(k.right_class)
     for ключ in k.pairs:
         л, п = ключ.split("|")

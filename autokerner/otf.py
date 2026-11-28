@@ -1,7 +1,7 @@
-"""Мастер из готового файла OTF/TTF — через fontTools (проверка вне FontLab).
+"""Master from a ready OTF/TTF file — via fontTools (checking outside FontLab).
 
-Статичный файл — один мастер. Контуры — теми же вызовами пера, что видит
-исходная программа: она читает файл своим разбором, повторяющим fontTools.
+A static file — one master. Contours — with the same pen calls the source
+program sees: it reads the file with its own parsing that mirrors fontTools.
 """
 
 from fontTools.pens.recordingPen import DecomposingRecordingPen
@@ -17,7 +17,7 @@ def _pen_commands(запись):
         if вид in ("moveTo", "lineTo"):
             вышло.append((вид, tuple(map(float, точки[0]))))
         elif вид == "curveTo":
-            # длинный ряд curveTo fontTools рисует по три точки
+            # a long curveTo run fontTools draws three points at a time
             for i in range(0, len(точки), 3):
                 вышло.append((вид,) + tuple(tuple(map(float, p)) for p in точки[i:i + 3]))
         elif вид == "qCurveTo":
@@ -30,13 +30,13 @@ def _pen_commands(запись):
 
 
 def load_master(path, weight=None):
-    """Мастер из файла. `weight` — число мастера в итоге; по умолчанию вес
-    OS/2 (usWeightClass), как в исходной программе"""
+    """Master from a file. `weight` — the master's number in the result; by default the
+    OS/2 weight (usWeightClass), as in the source program"""
     return master_from_font(TTFont(path), str(path), weight)
 
 
 def master_from_font(шрифт, label="", weight=None):
-    """Мастер из открытого `TTFont` (веб-версия читает файл из памяти)"""
+    """Master from an open `TTFont` (the web version reads the file from memory)"""
     порядок = шрифт.getGlyphOrder()
     набор = шрифт.getGlyphSet()
     cmap = шрифт.getBestCmap() or {}

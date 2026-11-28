@@ -27,12 +27,12 @@ def resolve(text, parameters):
             return binary[type(node.op)](evaluate(node.left), evaluate(node.right))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
             return evaluate(node.operand) * (-1 if isinstance(node.op, ast.USub) else 1)
-        raise ValueError('Неизвестный параметр или выражение kern')
+        raise ValueError('Unknown kern parameter or expression')
 
     def substitute(match):
         value = evaluate(ast.parse(match.group(1), mode='eval').body)
         if not math.isfinite(value):
-            raise ValueError('Нечисловой параметр kern')
+            raise ValueError('Non-numeric kern parameter')
         return str(round(value))
     # FEA strings and comments are literal data, including ${...} inside them.
     pieces, i, quoted = [], 0, False
@@ -49,7 +49,7 @@ def resolve(text, parameters):
         if not quoted and text.startswith('${', i):
             match = re.match(r'\$\{([^{}]+)\}', text[i:])
             if match is None or len(match.group(1)) > 500:
-                raise ValueError('Некорректное выражение kern')
+                raise ValueError('Invalid kern expression')
             pieces.append(substitute(match)); i += len(match.group(0)); continue
         pieces.append(ch); i += 1
     return ''.join(pieces)
@@ -99,7 +99,7 @@ def coverage(prefix, body, glyph_names):
     def reject_includes(block):
         for statement in getattr(block, 'statements', []):
             if type(statement).__name__ == 'IncludeStatement':
-                raise RuntimeError('kern содержит include(): сначала нужен самостоятельный текст фичи')
+                raise RuntimeError('kern contains include(): a standalone feature text is needed first')
             reject_includes(statement)
 
     reject_includes(tree)
@@ -139,7 +139,7 @@ def coverage(prefix, body, glyph_names):
                 for prefix_, inputs, suffix_ in statement.chainContexts:
                     result.glyphs.update(glyphs(prefix_ + inputs + suffix_))
             elif kind not in allowed:
-                raise RuntimeError('Неподдерживаемая конструкция kern: ' + kind)
+                raise RuntimeError('Unsupported kern construct: ' + kind)
 
     # Prefix lookups are analysed only when referenced by kern; unrelated GSUB
     # definitions must not block a valid kerning feature.
@@ -148,7 +148,7 @@ def coverage(prefix, body, glyph_names):
         if kind == 'FeatureBlock' and statement.name == 'kern':
             visit(statement)
         elif kind == 'IncludeStatement':
-            raise RuntimeError('kern содержит include(): сначала нужен самостоятельный текст фичи')
+            raise RuntimeError('kern contains include(): a standalone feature text is needed first')
     return result
 
 
@@ -173,13 +173,13 @@ def layout_signatures(table):
     if table is None:
         return [], {}
     if getattr(table, 'FeatureVariations', None):
-        raise RuntimeError('Вариационные условия kern пока не поддержаны')
+        raise RuntimeError('Variation conditions in kern not yet supported')
     lookups = table.LookupList.Lookup
     cache = {}
 
     def lookup(index, seen=()):
         if index in seen:
-            raise RuntimeError('Циклические ссылки lookup')
+            raise RuntimeError('Circular lookup references')
         if index not in cache:
             raw = canonical(lookups[index], seen + (index,))
             cache[index] = hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()
@@ -221,7 +221,7 @@ def merge(prefix, body, glyph_names, proposed):
     for pair, value in proposed.items():
         a, b = pair.split('|')
         if a not in names or b not in names or not math.isfinite(value):
-            raise ValueError('Недопустимая пара или число: ' + pair)
+            raise ValueError('Invalid pair or value: ' + pair)
         if value and not owned.has(a, b):
             accepted[pair] = round(value)
     if not accepted:
@@ -243,7 +243,7 @@ def append_rules(prefix, body, names, rules, resolver=lambda code: code, label=N
     new_signatures, after = layout_signatures(compile_layout(resolver(prefix), resolver(merged), names))
     added = set(new_signatures) - set(original_signatures)
     if len(added) != 1:
-        raise RuntimeError('Не удалось изолировать добавленный lookup kern')
+        raise RuntimeError('Could not isolate the added kern lookup')
     # Add explicit references for authored language systems excluding defaults.
     missing = [key for key, refs in before.items() if key[2] == 'kern'
                and not added.intersection(after.get(key, []))]
@@ -255,11 +255,11 @@ def append_rules(prefix, body, names, rules, resolver=lambda code: code, label=N
         merged += '\nfeature kern {\n' + references + '\n} kern;\n'
         new_signatures, after = layout_signatures(compile_layout(resolver(prefix), resolver(merged), names))
     if not set(original_signatures).issubset(new_signatures):
-        raise RuntimeError('Компиляция изменила авторский lookup; запись отменена')
+        raise RuntimeError('Compilation changed the author\'s lookup; write canceled')
     for key, references in before.items():
         actual = after.get(key, [])
         if [x for x in actual if x not in added] != references:
-            raise RuntimeError('Изменились авторские правила языка %s/%s; запись отменена' % key[:2])
+            raise RuntimeError('Author\'s rules for language %s/%s changed; write canceled' % key[:2])
         if key[2] == 'kern' and len([x for x in actual if x in added]) != 1:
-            raise RuntimeError('Добавленный kern не зарегистрирован ровно один раз')
+            raise RuntimeError('Added kern not registered exactly once')
     return merged

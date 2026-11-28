@@ -22,7 +22,7 @@ def embedded_value(package):
         return None
     value = values[LIB_KEY]
     if not isinstance(value,str):
-        raise RuntimeError('Повреждены встроенные данные avar в VFJ; экспорт остановлен')
+        raise RuntimeError('Embedded avar data in VFJ is corrupted; export stopped')
     return value
 
 
@@ -56,7 +56,7 @@ def decode_embedded(blob):
         canonical(payload['saved_axes'])
         return payload
     except (ValueError, TypeError, KeyError, struct.error) as error:
-        raise RuntimeError('Повреждены встроенные данные avar в VFJ; экспорт остановлен') from error
+        raise RuntimeError('Embedded avar data in VFJ is corrupted; export stopped') from error
 
 
 def encode_embedded(reference, axes, restore_allowed=True):
@@ -94,7 +94,7 @@ def reference_for(source, metadata, axes):
     payload = decode_embedded(blob)
     ref = payload['reference']
     if not payload['restore_allowed'] or canonical(axes) != canonical(ref['axes_snapshot']):
-        return {'status':'authored', 'reason':'В VFJ сохранена авторская шкала; исходная avar не подставляется'}
+        return {'status':'authored', 'reason':'Author\'s axis mapping saved in VFJ; source avar is not substituted'}
     return dict(copy.deepcopy(ref), status='ready', origin='vfj')
 
 
@@ -123,13 +123,13 @@ def capture(path, metadata, axes):
     """Pure data only; no editor wrappers survive into the export plan."""
     from fontTools.ttLib import TTFont
     from fontTools.varLib.models import normalizeValue, piecewiseLinearMap
-    result = {'status': 'unavailable', 'reason': 'Нет исходного TTF с avar v1'}
+    result = {'status': 'unavailable', 'reason': 'No source TTF with avar v1'}
     path = Path(str(path))
     if path.suffix.lower() != '.ttf' or not path.is_file():
         return result
     # Deliberately narrow scope: the independently verified one-axis route.
     if len(axes) != 1 or axes[0]['tag'] != 'wght':
-        return dict(result, reason='Точное сохранение avar проверено только для одной оси wght')
+        return dict(result, reason='Exact avar preservation is only tested for a single wght axis')
     with TTFont(path) as font:
         if 'avar' not in font or font['avar'].majorVersion != 1 or 'fvar' not in font:
             return result
@@ -139,22 +139,22 @@ def capture(path, metadata, axes):
         limits = (a.minValue, a.defaultValue, a.maxValue)
         if tuple(native[k] for k in ('minimum', 'default', 'maximum')) != limits or (
                 tuple(native[k] for k in ('designMinimum', 'designDefault', 'designMaximum')) != limits):
-            return {'status': 'authored', 'reason': 'Диапазон или default оси изменён; сохранена шкала автора'}
+            return {'status': 'authored', 'reason': 'Axis range or default changed; author\'s mapping saved'}
         def denormalize(x):
             return a.defaultValue + x * ((a.defaultValue-a.minValue) if x < 0 else (a.maxValue-a.defaultValue))
         segments = font['avar'].segments['wght']
         expected = {round(denormalize(y), 1): denormalize(x) for x, y in segments.items()}
         if dict(native['axisGraph']) != expected:
-            return {'status': 'authored', 'reason': 'Шкала отличается от импортированной; сохранена шкала автора'}
+            return {'status': 'authored', 'reason': 'Mapping differs from imported; author\'s mapping saved'}
         # Reject degenerate/non-monotone maps rather than guessing their inverse.
         ordered = sorted(segments.items())
         if any(y >= z for (_, y), (_, z) in zip(ordered, ordered[1:])):
-            return dict(result, reason='Немонотонная исходная avar')
+            return dict(result, reason='Non-monotonic source avar')
         # An interior default shifted by import rounding would change the design
         # origin of gvar/GPOS. Do not restore only avar in that unsupported case.
         graph = {v: k for k, v in native['axisGraph']}
         if piecewiseLinearMap(a.defaultValue, graph) != a.defaultValue:
-            return dict(result, reason='Изменён design default оси')
+            return dict(result, reason='Axis design default changed')
         raw = font.reader['avar']
         return {'status': 'ready', 'path': str(path.resolve()),
                 'file_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
@@ -170,15 +170,15 @@ def verify_reference(reference, axes):
     if not reference or reference['status'] != 'ready':
         return
     if canonical(axes) != canonical(reference['axes_snapshot']):
-        raise RuntimeError('Шкала оси изменена после расчёта; исходная avar не подставлена')
+        raise RuntimeError('Axis mapping changed after calculation; original avar not applied')
     if reference.get('origin') != 'vfj':
         path = Path(reference['path'])
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != reference['file_sha256']:
-            raise RuntimeError('Исходный TTF изменён или недоступен; пересчитайте для сохранения avar')
+            raise RuntimeError('Original TTF changed or unavailable; recalculate to save avar')
     try:
         _validate_bytes(reference)
     except (ValueError,struct.error,KeyError) as error:
-        raise RuntimeError('Повреждён снимок исходной avar') from error
+        raise RuntimeError('Original avar snapshot corrupted') from error
 
 
 def restore(font, reference, axes):
@@ -188,7 +188,7 @@ def restore(font, reference, axes):
     verify_reference(reference, axes)
     actual = [(a.axisTag, a.minValue, a.defaultValue, a.maxValue) for a in font['fvar'].axes]
     if actual != [('wght', *reference['fvar_limits'])]:
-        raise RuntimeError('Оси экспортируемого VF не совпали с исходной avar')
+        raise RuntimeError('Exported VF axes don\'t match the original avar')
     raw = bytes.fromhex(reference['avar_hex'])
     from fontTools.ttLib.tables.DefaultTable import DefaultTable
     table = DefaultTable('avar'); table.data = raw; font['avar'] = table
@@ -204,9 +204,9 @@ def save_project(source, target):
     from .temporary import checked
     target = Path(target)
     if target.suffix.lower() != '.vfj':
-        raise ValueError('Для проекта нужен файл .vfj')
+        raise ValueError('A .vfj file is required for the project')
     if target.exists():
-        raise FileExistsError('Файл уже существует; выберите новое имя VFJ')
+        raise FileExistsError('File already exists; choose a new VFJ name')
     axes = effective_axes(source.package)
     blob = embedded_value(source.package)
     if blob is not None:
@@ -217,7 +217,7 @@ def save_project(source, target):
         info = with_native_axes(fontpr.get_font_info(font_id=source.package.fgId), axes)
         ref = capture(source.font.path, info, axes)
         if ref['status'] != 'ready':
-            raise RuntimeError('Нельзя сохранить исходную avar: '+ref.get('reason','нет исходного TTF'))
+            raise RuntimeError('Cannot save original avar: '+ref.get('reason','no original TTF'))
         verify_reference(ref,axes)
         allowed = True
     value = encode_embedded(ref,axes,allowed)
@@ -231,7 +231,7 @@ def save_project(source, target):
             source.package.packageLib = old
         data = json.loads(staged.read_text(encoding='utf-8'))
         if data['font'].get('lib',{}).get(LIB_KEY) != value:
-            raise RuntimeError('FontLab не сохранил встроенную avar; VFJ не создан')
+            raise RuntimeError('FontLab did not save the embedded avar; VFJ not created')
         created = False
         try:
             with target.open('xb') as output, staged.open('rb') as incoming:

@@ -1,5 +1,5 @@
-/* Автокернер, веб-версия: расчёт в отдельном потоке — Pyodide и пакет
-   autokerner. Страница шлёт команды, поток отвечает тем же id. */
+/* Autokerner, web version: the calculation in a separate thread — Pyodide and the
+   autokerner package. The page sends commands, the thread replies with the same id. */
 let api = null;
 let py = null;
 

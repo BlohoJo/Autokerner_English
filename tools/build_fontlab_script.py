@@ -1,11 +1,11 @@
-"""Сборка сценария FontLab в один файл.
+"""Building the FontLab script into a single file.
 
     python3 tools/build_fontlab_script.py
 
-Пишет `dist/Autokerner.py`: модули пакета `autokerner` лежат в нём
-текстом и заводятся как настоящие модули при запуске, затем зовётся окно.
-Один файл ставится в FontLab проще всего — положить в папку сценариев.
-Код внутри — тот же, что проверяют тесты, побайтно.
+Writes `dist/Autokerner.py`: the `autokerner` package modules are embedded
+as text and loaded as real modules at startup, then the window is called.
+A single file is easiest to install in FontLab — just drop it in the scripts folder.
+The code inside is the same that the tests check, byte for byte.
 """
 
 import os
@@ -13,20 +13,20 @@ import sys
 
 КОРЕНЬ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ПАКЕТ = os.path.join(КОРЕНЬ, "autokerner")
-# fontTools в FontLab нет: чтение файлов (otf.py) нужно только проверкам вне него
+# fontTools is not in FontLab: reading files (otf.py) is only needed for checks outside it
 МОДУЛИ = ["__init__", "unicode_props", "geometry", "model", "zero_model", "zero", "spacing", "kerning", "options", "auto",
           "report", "outcome", "export", "fontlab_bridge", "fontlab_ui"]
 
 ШАПКА = '''#FLM: Autokerner
 # -*- coding: utf-8 -*-
 """Autokerner {version} for FontLab 8: spacing and kerning for all masters in one run.
-Автокернер для FontLab 8: апроши и кернинг одной кнопкой на всех мастерах.
+Autokerner for FontLab 8: spacing and kerning with one button on all masters.
 
 {copyright}. MIT License, see LICENSE in the project repository.
 
 Built from the autokerner package by tools/build_fontlab_script.py; do not edit
 this file, changes are lost on the next build.
-Собрано из пакета autokerner; правки вносить в исходники, не сюда.
+Built from the autokerner package; make changes in the sources, not here.
 """
 
 import sys as _sys

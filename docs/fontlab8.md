@@ -2,13 +2,13 @@
 
 # Autokerner 1.0.1 · FontLab 8
 
-[Download ZIP](https://github.com/pavljenko/Autokerner/releases/download/v1.0.1/autokerner-v1.0.1.zip) · [Changes](../CHANGELOG.md) · [Русский](fontlab8.ru.md)
+[Download ZIP](https://github.com/pavljenko/Autokerner/releases/download/v1.0.1/autokerner-v1.0.1.zip) · [Changes](../CHANGELOG.md) · [Alternate manual (translated from Russian)](fontlab8.ru.md)
 
 Fixes independently changed sidebearings of composite letters such as i/j. Components remain components; scopes, protections and the existing interface are retained. Kerning defaults are unchanged. See [reproducible evidence and limits](validation/README.md). The separate [FontLab 9 hybrid](fontlab9.md) adds engine choices, proposal comparison and preserving text-kern export.
 
 Spacing and kerning for FontLab 8, on all masters in one run.
 
-[Русская версия](fontlab8.ru.md)
+[Alternate manual (translated from Russian)](fontlab8.ru.md)
 
 ![Autokerner](images/00-cover.png)
 

@@ -1,36 +1,36 @@
-"""Мост к FontLab 8: мастера открытого шрифта — в расчёт, итог — обратно.
+"""Bridge to FontLab 8: masters of the open font — into the calculation, result — back.
 
-Чтение: знаки в порядке шрифта, коды, на каждом мастере — ширина, рисунок
-и компоненты. Запись: сдвиг рисунка и ширина по мастерам, пробел, кернинг
-(прежний снимается целиком, ставятся классы и пары расчёта). После записи —
-сверка обратным чтением.
+Reading: glyphs in font order, codes, on each master — width, outline
+and components. Writing: outline shift and width per master, space, kerning
+(previous is removed entirely, classes and pairs from the calculation are written). After writing —
+check by reading back.
 
-Только этот модуль знает API FontLab (`fontlab`, `fontgate`, PythonQt);
-расчёт о FontLab не знает ничего. Что выяснено замером в FontLab 8.4.3:
+Only this module knows the FontLab API (`fontlab`, `fontgate`, PythonQt);
+the calculation knows nothing about FontLab. What was found by measuring in FontLab 8.4.3:
 
-- `flLayer.getContours()` отдаёт контуры фигур без их преобразований: у
-  составного ударение приходит на месте базового знака, а сдвиг общей
-  фигуры живёт в `flShape.transform`, не в точках. Видимый рисунок —
-  фигуры слоя, каждая под своим преобразованием; компонент
-  (`shapeData.componentGlyph`) — видимый рисунок базового знака того же
-  мастера под преобразованием компонента;
-- `flLayer.applyTransform` двигает весь слой: точки (или преобразование
-  общей фигуры), компоненты и якоря;
-- класс кернинга со стороной заводит только
-  `fgKerning.addGroup(имя, знаки, kernMode='KernLeft'|'KernRight')`, и у
-  каждого мастера классы свои — заводить в кернинге каждого;
-  присваивание групп (как в TypeRig) в 8.4.3 не работает, а запись
-  `fgGlyph.kerningLeft` и замена `fgKerning.groups` целиком роняют FontLab;
-- пары знаков с нулём держит только `setPlainPairs` (`set` с нулём пару не
-  заводит), пары классов — `set(((имя, True), (имя, True)), число)`;
-- `fgKerning.clear()` снимает пары мастера и классы кернинга (здесь не
-  зовётся: снимаем по одному, чтобы не задеть прочие классы);
-- `fgFont.kerning` и печать `fgLayer` вешают FontLab (бесконечная рекурсия
-  внутри него) — не трогать;
-- выгрузка берёт кернинг из фичи kern текста фич, если она есть (FontLab
-  кладёт туда прежний кернинг, открывая OTF/TTF) — запись её снимает;
-- панели Kerning, Classes и Features сами не перечитываются — после записи
-  их надо закрыть и открыть (Window → Panels).
+- `flLayer.getContours()` returns shape contours without their transforms: in
+  a composite the accent comes at the base glyph's position, and the shift of the overall
+  shape lives in `flShape.transform`, not in the points. The visible outline —
+  layer shapes, each under its own transform; a component
+  (`shapeData.componentGlyph`) — the visible outline of the base glyph of the same
+  master under the component's transform;
+- `flLayer.applyTransform` moves the entire layer: points (or the transform
+  of the overall shape), components and anchors;
+- a kerning class with a side is created only by
+  `fgKerning.addGroup(name, glyphs, kernMode='KernLeft'|'KernRight')`, and
+  each master has its own classes — create in each master's kerning;
+  assigning groups (as in TypeRig) doesn't work in 8.4.3, and writing
+  `fgGlyph.kerningLeft` and replacing `fgKerning.groups` entirely crash FontLab;
+- glyph pairs with zero are kept only by `setPlainPairs` (`set` with zero doesn't
+  create a pair), class pairs — `set(((name, True), (name, True)), value)`;
+- `fgKerning.clear()` removes the master's pairs and kerning classes (not
+  called here: we remove one by one so as not to touch other classes);
+- `fgFont.kerning` and printing `fgLayer` hang FontLab (infinite recursion
+  inside it) — don't touch;
+- export takes kerning from the kern feature in the feature text if it exists (FontLab
+  puts the previous kerning there when opening OTF/TTF) — writing removes it;
+- Kerning, Classes and Features panels don't refresh themselves — after writing
+  they must be closed and reopened (Window → Panels).
 """
 
 from .geometry import split_contours
@@ -57,7 +57,7 @@ def _xy(p):
 
 
 class _Pen:
-    """Перо, собирающее вызовы в вид fontTools"""
+    """Pen collecting calls in fontTools format"""
 
     def __init__(self):
         self.commands = []
@@ -93,7 +93,7 @@ def _matrix(t):
 
 
 def _transform(commands, m):
-    """Вызовы пера под преобразованием (m11, m12, m21, m22, dx, dy)"""
+    """Pen calls under a transform (m11, m12, m21, m22, dx, dy)"""
     if m == (1.0, 0.0, 0.0, 1.0, 0.0, 0.0):
         return list(commands)
     a, b, c, d, e, f = m
@@ -116,13 +116,13 @@ def _transform(commands, m):
 
 
 class FontSource:
-    """Открытый в FontLab шрифт: мастера для расчёта, «было» и запись"""
+    """Font open in FontLab: masters for calculation, “before” and writing"""
 
     def __init__(self, font=None):
         fl, _ = _api()
         self.font = font or fl.CurrentFont()
         if self.font is None:
-            raise RuntimeError("Нет открытого шрифта")
+            raise RuntimeError("No font is open")
         self.package = fl.flPackage(self.font)
         self.master_names = list(self.package.masters)
         self.upm = int(round(self.package.upm))
@@ -135,11 +135,11 @@ class FontSource:
         except Exception:
             return ""
 
-    # ── слои ──
+    # ── layers ──
 
     def _flglyph(self, имя):
-        """flGlyph знака; знака нет в шрифте (компонент ссылается на
-        удалённый знак) — None"""
+        """flGlyph of the glyph; glyph is not in the font (component references a
+        deleted glyph) — None"""
         fl, _ = _api()
         if имя not in self._glyphs:
             g = self.font[имя]
@@ -158,12 +158,12 @@ class FontSource:
         return слой
 
     def _drawn(self, имя, master, память, глубина=0):
-        """Видимый рисунок знака на мастере: (вызовы пера, компоненты)"""
+        """Visible outline of the glyph on the master: (pen calls, components)"""
         ключ = (имя, master)
         if ключ in память:
             return память[ключ]
         if глубина > 16:
-            raise RuntimeError("компоненты «%s» ссылаются по кругу" % имя)
+            raise RuntimeError("components of “%s” refer to each other in a loop" % имя)
         слой = self.layer(имя, master)
         команды, компоненты = [], []
         if слой is not None:
@@ -174,8 +174,8 @@ class FontSource:
                     свои = self._drawn(база, master, память, глубина + 1)[0]
                 else:
                     перо = _Pen()
-                    # FontLab отдаёт None вместо контура у фигур без рисунка
-                    # (сообщение на TypeDrawers 23.10.2026): их пропускаем
+                    # FontLab returns None instead of a contour for shapes with no outline
+                    # (message on TypeDrawers 23.10.2026): we skip them
                     for контур in фигура.getContours() or ():
                         if контур is not None:
                             контур.draw(перо)
@@ -185,12 +185,12 @@ class FontSource:
         return память[ключ]
 
     def master_heights(self, master):
-        """Рост строчных и прописных мастера"""
+        """X-height and cap height of the master"""
         return self._master_values(master)[:2]
 
     def master_italic_angle(self, master):
-        """Угол наклона курсива мастера, как в post.italicAngle (−12 у
-        курсива с наклоном вправо); 0 — прямой"""
+        """Italic slant angle of the master, as in post.italicAngle (−12 for
+        italic slanting right); 0 — upright"""
         return self._master_values(master)[2]
 
     def _master_values(self, master):
@@ -205,13 +205,13 @@ class FontSource:
             if p.master != прежний:
                 p.setMaster(прежний)
 
-    # ── какие знаки трогать ──
+    # ── which glyphs to touch ──
 
     def selected_names(self):
-        """Знаки, выделенные в окне шрифта; None — не узнать. Новый API
-        FontLab 8 выделения не отдаёт, его знает прежний модуль `FL` (так
-        же делает TypeRig); номера знаков у него те же, что у fgFont, —
-        если это тот же шрифт, что сверяется по числу и именам знаков"""
+        """Glyphs selected in the font window; None — can't tell. The new FontLab 8
+        API doesn't return the selection, the old `FL` module does (TypeRig
+        does the same); its glyph indices are the same as fgFont's —
+        if it's the same font, which is checked by count and glyph names"""
         try:
             import FL as legacy
             шрифт = legacy.fl.font
@@ -229,14 +229,14 @@ class FontSource:
             return None
 
     def marked_names(self):
-        """Знаки с цветной меткой (`flGlyph.mark` не ноль). В FontLab 8.4.3
-        метка — оттенок флага плюс один (Glyph → Flag: Red 1, Green 121,
-        Cyan 181, Blue 241, Magenta 301; без флага 0, замер 25.10.2026)"""
+        """Glyphs with a color mark (`flGlyph.mark` not zero). In FontLab 8.4.3
+        the mark is the flag hue plus one (Glyph → Flag: Red 1, Green 121,
+        Cyan 181, Blue 241, Magenta 301; no flag 0, measured 25.10.2026)"""
         return [g.name for g in self.font.glyphs if self._flglyph(g.name).mark]
 
     def metric_key_names(self, masters=None):
-        """Знаки с формулой метрик FontLab («=H», «=n+10») хоть на одном из
-        мастеров: их поля ведёт формула, правка её бы перебила"""
+        """Glyphs with a FontLab metrics formula (“=H”, “=n+10”) on at least one
+        master: their sidebearings are driven by the formula, a change would override it"""
         вышло = []
         for g in self.font.glyphs:
             for m in masters or self.master_names:
@@ -247,9 +247,9 @@ class FontSource:
         return вышло
 
     def protected(self, options, masters=None, selected=None):
-        """Знаки, которых правка полей не касается: имя → причина
-        ('selection' | 'mark' | 'formula'). `selected` — выделенные
-        (нужны, если выбраны «только выделенные»)"""
+        """Glyphs that sidebearing changes don't touch: name → reason
+        ('selection' | 'mark' | 'formula'). `selected` — selected glyphs
+        (needed if “only selected” is chosen)"""
         вышло = {}
         if options.keep_metric_keys:
             for имя in self.metric_key_names(masters):
@@ -264,18 +264,18 @@ class FontSource:
                     вышло.setdefault(g.name, "selection")
         return вышло
 
-    # ── чтение ──
+    # ── reading ──
 
     def read(self, progress=None, round_shifted=False, masters=None):
-        """Мастера для расчёта (`model.Master`), по порядку мастеров шрифта.
+        """Masters for calculation (`model.Master`), in the font's master order.
 
-        `round_shifted` — мерить правленые знаки с точками на целых, как их
-        пишет исходная программа в файл OTF. В FontLab сдвиг на целое точек не
-        округляет, и мера по умолчанию видит то, что окажется в шрифте; у
-        квадратичных контуров FontLab ещё и отдаёт серединные точки явно
-        (131,5), и округлять их значило бы менять рисунок.
+        `round_shifted` — measure changed glyphs with points on integers, as the
+        source program writes them to the OTF file. In FontLab a shift by an integer doesn't
+        round the points, and the default measure sees what will end up in the font; for
+        quadratic contours FontLab also returns midpoints explicitly
+        (131.5), and rounding them would mean changing the outline.
 
-        `masters` — имена мастеров для расчёта (по умолчанию все)"""
+        `masters` — names of masters for calculation (by default all)"""
         say = progress or (lambda текст: None)
         знаки = list(self.font.glyphs)
         имена_мастеров = list(masters or self.master_names)
@@ -285,7 +285,7 @@ class FontSource:
             набор = []
             for номер, g in enumerate(знаки):
                 if номер % 100 == 0:
-                    say("читаю мастер %d из %d: знак %d из %d" % (
+                    say("reading master %d of %d: glyph %d of %d" % (
                         номер_мастера + 1, len(имена_мастеров), номер, len(знаки)))
                 коды = [int(к) for к in g.unicodes]
                 слой = self.layer(g.name, m)
@@ -302,9 +302,9 @@ class FontSource:
         return мастера
 
     def fingerprint(self, masters=None):
-        """Слепок шрифта для проверки «не правили ли после расчёта»: имена
-        знаков, ширины на мастерах, пары и классы кернинга и знаки с цветной
-        меткой (пометил после расчёта — защита ещё не учтена)"""
+        """Snapshot of the font to check “was it changed after the calculation”: glyph
+        names, widths on masters, kerning pairs and classes and glyphs with a color
+        mark (marked after calculation — protection not yet accounted for)"""
         мастера = list(masters or self.master_names)
         имена, ширины = [], []
         for g in self.font.glyphs:
@@ -315,18 +315,18 @@ class FontSource:
         кернинг = []
         for m in мастера:
             пары, классы = self.kerning_now(m)
-            # Снимок значений, а не только числа записей: ручная правка пары
-            # или состава класса должна запретить применение старого расчёта.
-            # Порядок выдачи API и порядок членов класса на значения не влияют.
+            # Snapshot of values, not just the count of entries: manual change of a pair
+            # or class membership should forbid applying the old calculation.
+            # API output order and class member order don't affect values.
             состав = tuple(sorted((имя, tuple(sorted(знаки)), сторона)
                                   for имя, (знаки, сторона) in классы.items()))
             кернинг.append((m, tuple(sorted(пары)), состав))
         return (tuple(имена), tuple(ширины), tuple(кернинг), tuple(sorted(self.marked_names())))
 
     def kerning_now(self, master):
-        """Кернинг мастера как есть: (пары, классы).
-        Пары — [(левый, левый_класс?, правый, правый_класс?, число)],
-        классы — имя → (знаки, сторона: 'KernLeft' | 'KernRight' | 'KernBothSide')"""
+        """Master's kerning as is: (pairs, classes).
+        Pairs — [(left, left_class?, right, right_class?, value)],
+        classes — name → (glyphs, side: 'KernLeft' | 'KernRight' | 'KernBothSide')"""
         kern = self.package.kerning(master)
         пары = []
         for пара, число in kern.items():
@@ -337,20 +337,20 @@ class FontSource:
             классы[имя] = (list(знаки), сторона)
         return пары, классы
 
-    # ── запись ──
+    # ── writing ──
 
     def apply(self, result, options=None, progress=None, masters=None, only=None,
               rejected=(), old=None, writes=None):
-        """Записать итог в шрифт.
+        """Write the result into the font.
 
-        `masters` — имена мастеров в порядке расчёта (по умолчанию все);
-        `only` — выделенные знаки: кернинг тогда пишется парами знаков с
-        ними, прочий не трогается; `rejected` — пары «л|п», снятые в окне,
-        остаются как были; `old` — прежний кернинг мастеров (`OldKerning`,
-        по умолчанию читается); `writes` — уже подобранные пары знаков
-        (`outcome.pair_writes`), если кернинг пишется парами.
+        `masters` — master names in calculation order (by default all);
+        `only` — selected glyphs: kerning is then written as glyph pairs with
+        them, the rest is left alone; `rejected` — “l|r” pairs removed in the window
+        stay as they were; `old` — previous kerning of masters (`OldKerning`,
+        by default read); `writes` — already chosen glyph pairs
+        (`outcome.pair_writes`), if kerning is written as pairs.
 
-        Ответ — (что записано числами, снимок для «Вернуть как было»)"""
+        Returns — (what was written as numbers, snapshot for Revert)"""
         from .outcome import WHOLE, pair_writes, write_mode
         QtGui = _qt()
         o = options or Options()
@@ -360,7 +360,7 @@ class FontSource:
         записано = {"glyphs": 0, "space": 0, "pairs": 0, "cells": 0, "classes": 0,
                     "kern_feature": False, "truncated": 0, "mode": None}
         for w, m in enumerate(masters):
-            say("апроши: мастер %d из %d" % (w + 1, len(masters)))
+            say("spacing: master %d of %d" % (w + 1, len(masters)))
             записано["glyphs"] += self._apply_spacing(result, w, m, QtGui, снимок)
             if w in result.space:
                 for g in self.font.glyphs:
@@ -372,7 +372,7 @@ class FontSource:
                             записано["space"] += 1
                         break
         if result.kern is not None:
-            say("кернинг: снимок прежнего")
+            say("kerning: saving the current kerning")
             for m in masters:
                 снимок.kerning[m] = self.kerning_now(m)
             if self.has_kern_feature():
@@ -393,7 +393,7 @@ class FontSource:
             else:
                 if writes is None:
                     знаки = list(self.font.glyphs)
-                    say("кернинг: подбираю пары")
+                    say("kerning: choosing pairs")
                     пары, усечено = pair_writes(result.kern, [g.name for g in знаки],
                                                 {g.name: bool(list(g.unicodes)) for g in знаки},
                                                 old, вид, o.kern_limit or None, only, rejected)
@@ -402,7 +402,7 @@ class FontSource:
                     пары = {к: ч for к, ч in пары.items() if к not in rejected}
                 записано["truncated"] = усечено
                 for w, m in enumerate(masters):
-                    say("кернинг: мастер %d из %d" % (w + 1, len(masters)))
+                    say("kerning: master %d of %d" % (w + 1, len(masters)))
                     ряд = [((к.split("|")[0], к.split("|")[1]), float(числа[w]))
                            for к, числа in sorted(пары.items())]
                     if ряд:
@@ -412,8 +412,8 @@ class FontSource:
         return записано, снимок
 
     def _write_whole(self, план, masters, записано, say):
-        """Прежний кернинг мастеров снимается, ставятся классы и пары плана"""
-        say("кернинг: снимаю прежний")
+        """Existing kerning of the masters is removed, the plan's classes and pairs are written"""
+        say("kerning: removing the old kerning")
         self.clear_kerning(masters)
         занято = set()
         try:
@@ -423,10 +423,10 @@ class FontSource:
         имена_л, имена_п = class_names(план, занято)
         записано["classes"] = len(имена_л) + len(имена_п)
         for w, m in enumerate(masters):
-            say("кернинг: мастер %d из %d" % (w + 1, len(masters)))
+            say("kerning: master %d of %d" % (w + 1, len(masters)))
             kern = self.package.kerning(m)
-            # классы — у каждого мастера свои (замер на вариативном шрифте: заведённые
-            # в первом мастере другие не видят, и их пары классов пропадали)
+            # classes — each master has its own (measurement on a variable font: classes created
+            # in the first master are not seen by the others, and their class pairs were lost)
             есть = set(kern.groups.keys())
             for номер, знаки in sorted(план.left_members.items()):
                 if имена_л[номер] not in есть:
@@ -450,7 +450,7 @@ class FontSource:
     def _refresh(self):
         self.package.update()
         try:
-            # без этого панели «Kerning» и «Classes» показывают прежнее
+            # without this the Kerning and Classes panels show the old data
             fl, _ = _api()
             fl.flItems.notifyPackageContentUpdated(self.package.id)
             fl.Update()
@@ -458,16 +458,16 @@ class FontSource:
             pass
 
     def _apply_spacing(self, result, w, m, QtGui, снимок):
-        """Поля на мастере: рисунок едет на dx, ширина — новая. Компонент
-        составного едет на сдвиг составного минус то, на что его увёл
-        свой базовый знак, — как запись составных TrueType в исходной программе.
-        Что было — в `снимок`"""
+        """Sidebearings on a master: the outline moves by dx, the width is new. A component
+        of a composite moves by the composite's shift minus what its own
+        base glyph moved it by — like writing TrueType composites in the original program.
+        What was before — in `snapshot`"""
         сдвиги = {}
         for имя, по_мастерам in result.spacing.items():
             место = по_мастерам.get(w)
             if место is not None and место[0]:
                 сдвиги[имя] = место[0]
-        # компоненты: снимок до любой правки — сдвиг слоя их тоже двигает
+        # components: snapshot before any edit — layer shift moves them too
         составные = []
         if сдвиги:
             for g in self.font.glyphs:
@@ -494,7 +494,7 @@ class FontSource:
                 слой.applyTransform(QtGui.QTransform(1, 0, 0, 1, dx, 0))
             слой.advanceWidth = ширина
             правлено += 1
-        # база уже уехала сама — вычесть её сдвиг
+        # the base already moved itself — subtract its shift
         for слой, свои in составные:
             for _, фигура in свои:
                 свой = сдвиги.get(фигура.shapeData.componentGlyph, 0)
@@ -506,12 +506,12 @@ class FontSource:
         return правлено
 
     def restore(self, снимок, progress=None):
-        """«Вернуть как было»: рисунок назад на тот же сдвиг, прежние ширины
-        и преобразования компонентов, прежний кернинг (пары, классы со
-        сторонами) и фича kern текста фич"""
+        """Revert: the outline back by the same shift, previous widths
+        and component transformations, previous kerning (pairs, classes with
+        sides) and the kern feature text"""
         QtGui = _qt()
         say = progress or (lambda текст: None)
-        say("возвращаю поля")
+        say("restoring sidebearings")
         for (имя, m), (ширина, dx) in снимок.layers.items():
             слой = self.layer(имя, m)
             if слой is None:
@@ -528,7 +528,7 @@ class FontSource:
                 if н < len(фигуры) and фигуры[н].isComponent:
                     фигуры[н].transform = QtGui.QTransform(*t)
         if снимок.kerning:
-            say("возвращаю кернинг")
+            say("restoring kerning")
             self.clear_kerning(list(снимок.kerning))
             for m, (пары, классы) in снимок.kerning.items():
                 kern = self.package.kerning(m)
@@ -548,7 +548,7 @@ class FontSource:
         self._refresh()
 
     def has_kern_feature(self):
-        """Есть ли фича kern в тексте фич шрифта"""
+        """Whether there is a kern feature in the font's feature text"""
         _, fg = _api()
         try:
             return "kern" in list(fg.fgOTLayout(self.font).keys())
@@ -556,11 +556,11 @@ class FontSource:
             return False
 
     def drop_kern_feature(self):
-        """Снять фичу kern из текста фич шрифта. FontLab, открыв OTF/TTF,
-        кладёт туда прежний кернинг текстом, и выгрузка берёт его, а не
-        кернинг шрифта: замер 22.10.2026 — после записи выгруженный файл
-        нёс прежний кернинг во всех 35 721 паре тестового шрифта, без фичи — новый
-        до единицы. Без неё FontLab собирает kern из кернинга сам"""
+        """Remove the kern feature from the font's feature text. FontLab, opening an OTF/TTF,
+        puts the old kerning there as text, and export takes it instead of
+        the font's kerning: measurement 22.10.2026 — after writing, the exported file
+        carried the old kerning in all 35,721 pairs of the test font; without the feature — the new one
+        to the unit. Without it FontLab compiles kern from the kerning itself"""
         _, fg = _api()
         фичи = fg.fgOTLayout(self.font)
         if "kern" in list(фичи.keys()):
@@ -569,9 +569,9 @@ class FontSource:
         return False
 
     def clear_kerning(self, masters=None):
-        """Снять кернинг мастеров (по умолчанию всех): пары по одной, затем
-        классы кернинга. Не `fgKerning.clear()`: прочие классы шрифта
-        (классы фич OpenType) остаются как были"""
+        """Remove kerning from masters (by default all): pairs one by one, then
+        kerning classes. Not `fgKerning.clear()`: other classes of the font
+        (OpenType feature classes) stay as they were"""
         masters = list(masters or self.master_names)
         for m in masters:
             kern = self.package.kerning(m)
@@ -587,12 +587,12 @@ class FontSource:
 
 
 class Snapshot:
-    """Как было до записи — для «Вернуть как было».
+    """What it was before writing — for Revert.
 
-    `layers` — (знак, мастер) → (прежняя ширина, сдвиг рисунка при записи);
-    `components` — (знак, мастер) → [(номер фигуры, преобразование)];
-    `kerning` — мастер → (пары, классы) как `FontSource.kerning_now`;
-    `kern_feature` — текст фичи kern, если она была"""
+    `layers` — (glyph, master) → (previous width, outline shift on write);
+    `components` — (glyph, master) → [(shape number, transformation)];
+    `kerning` — master → (pairs, classes) as `FontSource.kerning_now`;
+    `kern_feature` — kern feature text, if it was there"""
 
     def __init__(self, masters):
         self.masters = list(masters)
@@ -603,16 +603,16 @@ class Snapshot:
 
     @property
     def lost_zero_pairs(self):
-        """Пары с классом и нулём: FontLab их не заводит (`set` с нулём пары
-        не ставит), при возврате они пропадут — число для предупреждения"""
+        """Pairs with a class and zero: FontLab doesn't create them (`set` with zero doesn't
+        set the pair), on revert they will be lost — the number is for a warning"""
         return sum(1 for пары, _ in self.kerning.values()
                    for л, лк, п, пк, число in пары if (лк or пк) and not число)
 
 
 class OldKerning:
-    """Кернинг, как он стоит в шрифте, — чтобы назвать «было» любой пары.
-    Порядок поиска как в UFO и при выдаче OpenType: знак–знак, знак–класс,
-    класс–знак, класс–класс"""
+    """Kerning as it stands in the font — to name the “before” of any pair.
+    Lookup order as in UFO and OpenType output: glyph–glyph, glyph–class,
+    class–glyph, class–class"""
 
     def __init__(self, пары, классы):
         self.pairs = {}
@@ -630,7 +630,7 @@ class OldKerning:
         self.classes = len(классы)
 
     def has(self, left, right):
-        """Есть ли у пары своё число (хоть парой знаков, хоть классами)"""
+        """Does the pair have its own value (either as a glyph pair or via classes)"""
         p = self.pairs
         if (left, False, right, False) in p:
             return True

@@ -1,12 +1,12 @@
-"""Сборка веб-версии: один кусок кода для статьи на сайте.
+"""Building the web version: a single piece of code for the website article.
 
     python3 tools/build_web.py
 
-`dist/web/autokerner-article.html` — вставить в тело статьи целиком
-(стили, разметка, скрипт; расчёт — пакет autokerner в Pyodide, тексты —
-из окна FontLab, чтобы подписи совпадали). `dist/web/preview.html` — та
-же вставка на отдельной странице для проверки: `preview.html?font=адрес`
-сразу открывает шрифт.
+`dist/web/autokerner-article.html` — insert into the article body as is
+(styles, markup, script; calculation — autokerner package in Pyodide, strings —
+from the FontLab window, so labels match). `dist/web/preview.html` — the
+same insert on a separate page for testing: `preview.html?font=url`
+opens a font immediately.
 """
 
 import ast
@@ -23,14 +23,14 @@ from autokerner.options import FIGURES, PRESET_NOTES, PRESET_TITLES, PRESETS, Op
 PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"
 MODULES = ["__init__", "unicode_props", "geometry", "model", "zero_model", "zero", "spacing", "kerning", "options", "auto",
            "report", "outcome", "export", "otf", "fontfile", "web"]
-# что настраивается на странице (выделения, мастеров, формул и меток в файле нет)
+# what is configurable on the page (no selection, masters, formulas or marks in the file)
 FIELDS = ["spacing", "space", "kerning", "kern_mode", "nbsp_follows_space", "looseness", "spacing_threshold",
           "word_gap", "space_edge", "kern_strength", "kern_threshold", "kern_clearance", "kern_figures",
           "kern_precision", "kern_limit", "kern_round", "kern_max_tight", "kern_max_loose"]
 
 
 def compact(source):
-    """Модуль без комментариев и строк документации — страница легче"""
+    """Module without comments and docstrings — lighter page"""
     дерево = ast.parse(source)
     for узел in ast.walk(дерево):
         тело = getattr(узел, "body", None)
@@ -73,16 +73,16 @@ def article():
         стили = f.read()
     with open(os.path.join(КОРЕНЬ, "web", "app.js"), encoding="utf-8") as f:
         скрипт = f.read()
-    # внутри <script> не должно быть «</» и «<!--» — иначе HTML закроет тег раньше
+    # inside <script> there must be no "</" or "<!--" — otherwise HTML will close the tag early
     данные = json.dumps(data(), ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--")
     скрипт = скрипт.replace("__AK_DATA__", данные)
-    return ("<!-- Автокернер (Autokerner) %s — веб-версия. Вставлять в статью целиком, ничего не меняя. "
-            "Всё живёт внутри #ak-app и страницу сайта не трогает. -->\n"
-            '<div id="ak-app" class="ak"></div>\n<style>\n%s</style>\n<script>\n%s</script>\n' % (__version__, стили, скрипт))
+    return ("<!-- Autokerner %s — web version. Insert into the article as is, do not change anything. Everything lives "
+            "inside #ak-app and does not touch the site page. -->\n<div id=\"ak-app\" "
+            "class=\"ak\"></div>\n<style>\n%s</style>\n<script>\n%s</script>\n" % (__version__, стили, скрипт))
 
 
 PREVIEW = """<!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -95,11 +95,11 @@ PREVIEW = """<!doctype html>
 </head>
 <body>
 <div class="page">
-<h1>Автокернер</h1>
+<h1>Autokerner</h1>
 %s
 </div>
 <script>
-  // стенд: preview.html?font=адрес — сразу открыть шрифт
+  // test page: preview.html?font=URL — open the font right away
   (function () {
     var m = /[?&]font=([^&]+)/.exec(location.search);
     if (!m) return;
@@ -122,7 +122,7 @@ def main():
         f.write(вставка)
     with open(os.path.join(папка, "preview.html"), "w", encoding="utf-8") as f:
         f.write(PREVIEW % вставка)
-    print("%s — %d КБ" % (os.path.join(папка, "autokerner-article.html"), len(вставка.encode("utf-8")) // 1024))
+    print("%s — %d KB" % (os.path.join(папка, "autokerner-article.html"), len(вставка.encode("utf-8")) // 1024))
 
 
 if __name__ == "__main__":

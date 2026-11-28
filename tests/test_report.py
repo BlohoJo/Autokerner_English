@@ -1,4 +1,4 @@
-"""«Было / станет»: числа окна на рисованном шрифте"""
+"""“Before / After”: window numbers on a drawn font"""
 
 import os
 import sys
@@ -11,7 +11,7 @@ from tests.synthetic import мастер  # noqa: E402
 
 
 class Прежний:
-    """Кернинг «как в шрифте»: одна пара T–o"""
+    """Kerning “as in font”: one pair T–o"""
     count = 1
     classes = 0
 

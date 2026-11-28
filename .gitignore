@@ -1,4 +1,4 @@
-# Шрифты владельца в открытый репозиторий не попадают — тестовые копии живут здесь
+# The owner's fonts never go into the public repository — test copies live here
 test-fonts/
 *.otf
 *.ttf
@@ -9,15 +9,15 @@ test-fonts/
 *.vfb
 *.glyphs
 *.ufo/
-# Эталонные расчёты и снимки проверок — рабочие, не для репозитория
+# Reference calculations and check snapshots — working files, not for the repository
 reference/
 shots/
 __pycache__/
 *.pyc
 .DS_Store
-# собранный сценарий хранится в репозитории — его скачивают; остальное в dist/ — сборки
+# the built script is kept in the repository — people download it; the rest of dist/ is build output
 dist/*
 !dist/Autokerner.py
 !dist/Autokerner9.py
-# Витрина: чужие шрифты под OFL и разбор к ним — рабочие, не для открытого репозитория
+# Showcase: third-party OFL fonts and their analysis — working files, not for the public repository
 showcase/

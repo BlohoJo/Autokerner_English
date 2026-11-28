@@ -1,4 +1,4 @@
-"""Обмер контуров: округления Swift, габарит как у BoundsPen, профиль чернил"""
+"""Contour measurement: Swift rounding, bounding box as in BoundsPen, ink profile"""
 
 import os
 import random
@@ -12,7 +12,7 @@ from autokerner.geometry import (Contour, f32, ink_profile, polygon_edges, polyg
 
 
 def профиль_по_строкам(полигоны, low, high, step):
-    """Профиль дословно как в исходной программе: каждая строка — все рёбра"""
+    """Profile verbatim as in the source program: each line — all edges"""
     import math
     строк = max(1, int(math.ceil((high - low) / step)))
     слева, справа = [None] * строк, [None] * строк
@@ -62,7 +62,7 @@ class BoundsTest(unittest.TestCase):
         try:
             from fontTools.pens.boundsPen import BoundsPen
         except ImportError:
-            self.skipTest("нет fontTools")
+            self.skipTest("no fontTools")
         rng = random.Random(7)
         for _ in range(300):
             команды = случайный_контур(rng)

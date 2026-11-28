@@ -1,10 +1,10 @@
-"""Правило апрошей: сколько белого знак впускает в строку своим краем.
+"""Spacing rule: how much white a glyph lets into the line with its edge.
 
-Перенос собственного расчёта из Swift-версии Публикатора. Площадь белого
-у края знака меряется в полосе высот его группы (строчные, прописные,
-капитель), глубина учёта ограничена, эталон — медиана по этому же шрифту.
-Знаки препинания меряются иначе — против штамба прямой буквы; знак с
-диакритикой ставится по своей основе; составной едет вместе с базой.
+Port of the author's own calculation from the Swift version of Publikator. White area
+at the glyph's edge is measured in the height band of its group (lowercase, capitals,
+small caps), accounting depth is limited, reference — median for this same font.
+Punctuation is measured differently — against the stem of an upright letter; an accented
+glyph is set by its base; a composite follows the base.
 """
 
 import copy
@@ -15,7 +15,7 @@ from .unicode_props import base_code, is_letter, is_lowercase, is_number, is_sig
 
 LOWER, UPPER, SMALLCAP, OTHER = "lower", "upper", "smallCap", "other"
 
-# Метки капители в имени глифа: «a.sc», «a.smcp», «A.c2sc», «iacute_sc»
+# Small cap markers in glyph names: «a.sc», «a.smcp», «A.c2sc», «iacute_sc»
 SMALLCAP_TAGS = {"sc", "smcp", "c2sc"}
 
 DECLARED_HEIGHT_TOLERANCE = 0.06
@@ -24,65 +24,65 @@ FALLBACK_X_HEIGHT = 0.5
 
 
 class SpacingRule:
-    """Числа правила.
+    """Rule numbers.
 
-    depth — глубина учёта белого в долях кегельной; overshoot — выход полосы
-    за базовую и за рост в долях роста; threshold — порог «выбился» на 1000
-    единиц; word_gap — доля медианной строчной у пробела; word_gap_slack —
-    насколько пробелу позволено быть шире правила; word_gap_edge — широкий
-    пробел сужать только до края допуска, а не до середины (поправка
-    окна, вне исходного правила: у шрифтов с нарочно широким пробелом
-    правило сужало его на треть разом — замер 22.10.2026, 285 → 195).
+    depth — depth of white accounting in em shares; overshoot — band extension
+    beyond baseline and x-height in x-height shares; threshold — “outlier” threshold per 1000
+    units; word_gap — share of median lowercase for space; word_gap_slack —
+    how much wider than the rule the space is allowed to be; word_gap_edge — wide
+    space narrow only to edge of tolerance, not to middle (window
+    correction, outside original rule: for fonts with deliberately wide space
+    the rule narrowed it by a third at once — measured 22.10.2026, 285 → 195).
 
-    soft — белое у края мерить мягко (`white_soft`, поправка окна, вне
-    исходного правила): plateau — сколько белого от крайней точки весит
-    полностью, tail — шаг, с которым вес дальше убывает (доли кегля);
-    shelter_slope — наклон «конуса» видимости, shelter_weight — вес белого,
-    укрытого выступом сверху или снизу; serif_weight — вес белого между
-    концом короткой засечки и штамбом, serif_depth — наибольший вынос такой
-    засечки, serif_flat — допуск ровности штамба (доли кегля).
+    soft — measure white at edge softly (`white_soft`, window correction, outside
+    original rule): plateau — how much white from extreme point weighs
+    fully, tail — step at which weight further decreases (em shares);
+    shelter_slope — slope of visibility “cone”, shelter_weight — weight of white
+    sheltered by overhang above or below; serif_weight — weight of white between
+    end of short serif and stem, serif_depth — maximum overhang of such
+    serif, serif_flat — tolerance of stem flatness (em shares).
 
-    robust_heights — сверять рост и капитель с медианой верхов букв
-    (`by_letters`, поправка окна, вне исходного правила).
+    robust_heights — check x-height and small caps against median of letter tops
+    (`by_letters`, window correction, outside original rule).
 
-    slant — мерить курсив вдоль угла наклона (поправка окна, вне исходного
-    правила): профиль выпрямляется по `italic_angle` мастера.
+    slant — measure italic along slant angle (window correction, outside original
+    rule): profile is straightened by master's `italic_angle`.
 
-    cursive — у шрифта рукописного строения мерить белое за входом и
-    выходом строчных от тела стороны (`cursive_of`, поправка окна, вне
-    исходного правила): cursive_entry — вынос входа над телом, с которого
-    он входом считается (доля кегля), cursive_body — доля высоты стороны,
-    где ищется тело.
+    cursive — for font of cursive structure measure white beyond entry and
+    exit of lowercase from side body (`cursive_of`, window correction, outside
+    original rule): cursive_entry — entry overhang above body from which
+    it counts as entry (em share), cursive_body — share of side height
+    where body is sought.
 
-    even_density — разрядка (`looseness` у `plan`) двигает все знаки группы
-    одинаково, а порог решает только, выравнивать ли знак (поправка окна,
-    вне исходного правила). В исходном правиле разрядка просто умножает
-    эталон, и знак сдвигается, только если весь сдвиг больше порога: при
-    −10 % строчные уходят на 5–8 единиц, порог 12 — и поджимаются лишь
-    выбившиеся знаки, ровный шрифт становится пёстрым.
+    even_density — looseness (`looseness` in `plan`) moves all glyphs in group
+    equally, and threshold only decides whether to adjust glyph (window correction,
+    outside original rule). In original rule looseness simply multiplies
+    reference, and glyph shifts only if entire shift exceeds threshold: at
+    −10 % lowercase move 5–8 units, threshold 12 — and only outlier
+    glyphs tighten, even font becomes uneven.
 
-    figures — пропорциональные цифры по норме своей группы (`figure_items`,
-    поправка окна): табличные не трогаются.
+    figures — proportional figures by their group's norm (`figure_items`,
+    window correction): tabular are not touched.
 
-    per_side — порог решает за каждую сторону отдельно (поправка окна, вне
-    исходного правила): выбилась одна сторона — правится она, вторая стоит.
-    В исходном правиле знак, выбившийся одной стороной, ставится по правилу
-    целиком, и вторая сторона уходит от дизайнера на 3–8 единиц: в проверке
-    порчей стороны, испорченные на 5, после расчёта отличались на 7,9.
-    По умолчанию выключено: на 14 хорошо расставленных шрифтах скрипт с
-    этим ближе к дизайнеру (4,3 → 3,7 тысячных), но 50 неровных шрифтов
-    выравнивает хуже (ровность хуже у 21, лучше у 5; замер 25.10.2026).
+    per_side — threshold decides for each side separately (window correction, outside
+    original rule): one side is outlier — it is corrected, second stays.
+    In original rule a glyph outlier on one side is set by rule
+    entirely, and second side drifts from designer by 3–8 units: in check
+    for side damage, damaged by 5, after calculation differed by 7.9.
+    Off by default: on 14 well-spaced fonts the script with
+    this is closer to designer (4.3 → 3.7 per thousand), but 50 uneven fonts
+    it evens worse (evenness worse in 21, better in 5; measured 25.10.2026).
 
-    from_zero — расстановка с нуля (`zero`, поправка окна): "auto" — если у
-    шрифта нет своей расстановки (`zero.unspaced`: поля нулевые или у всех
-    букв одинаковые), True — всегда, False — никогда. Тогда эталон белого
-    берётся не из полей шрифта (`_zero_targets`): с букв, которые дизайнер
-    расставил сам (`zero.hand_spaced`), иначе угадывается по форме
-    (`zero.guess`); side_h — плотность числом, среднее белое у стороны H,
-    тысячные кегля (0 — не задана); предел сдвига снят, порог почти нулевой.
-    zero_scale — {группа: поправка} к угаданной плотности, которую мастеру
-    передал другой мастер (`auto._carry_zero`): тогда ни число, ни свои
-    образцы не в счёт."""
+    from_zero — spacing from scratch (`zero`, window correction): “auto” — if
+    font has no spacing of its own (`zero.unspaced`: sidebearings zero or same
+    for all letters), True — always, False — never. Then white reference
+    is taken not from font sidebearings (`_zero_targets`): from letters designer
+    spaced by hand (`zero.hand_spaced`), otherwise guessed by shape
+    (`zero.guess`); side_h — density as number, average white at H side,
+    per thousand em (0 — not set); shift limit removed, threshold nearly zero.
+    zero_scale — {group: correction} to guessed density that master
+    received from another master (`auto._carry_zero`): then neither number nor own
+    samples count."""
 
     def __init__(self, depth=0.07, overshoot=0.0, threshold=12, word_gap=0.47,
                  word_gap_slack=0.25, word_gap_edge=False, soft=False, plateau=0.03, tail=0.07,
@@ -129,9 +129,9 @@ class SpaceTarget:
 
 
 class SpacingItem:
-    """Что правило говорит об одном знаке. `dense_left`, `dense_right` — часть
-    сдвига от общей разрядки (`even_density`); знак с ней правится и ниже
-    порога (`forced`): разрядка касается всех знаков группы"""
+    """What the rule says about a single glyph. `dense_left`, `dense_right` — part
+of the shift from the overall looseness (`even_density`); a glyph with it is changed
+even below the threshold (`forced`): looseness affects all glyphs in the group"""
     __slots__ = ("name", "code", "group", "advance", "lsb", "rsb", "white_left", "white_right",
                  "target_lsb", "target_rsb", "target_advance", "derived", "dense_left", "dense_right",
                  "forced")
@@ -167,8 +167,8 @@ class SpacingItem:
         return max(abs(self.delta_left), abs(self.delta_right))
 
     def applied(self, порог):
-        """Знак правится: выбился за порог, пришёл от правленой базы или
-        сдвинут общей разрядкой"""
+        """Glyph is changed: off beyond the threshold, came from a changed base,
+        or shifted by overall looseness"""
         return self.derived or self.forced or self.shift >= порог
 
     def copy(self):
@@ -186,13 +186,13 @@ class SpacingPlan:
         self.profiles = profiles
         self.zone_height = zone_height
         self.space = space
-        self.from_zero = False   # расставлено с нуля (`SpacingRule.from_zero`)
-        self.side_h = None       # белое у стороны H, тысячные кегля, если с нуля
-        self.side_source = None  # откуда плотность с нуля: "set" — число, "hand" — буквы, "guess" — форма,
-                                 # "carried" — поправка от другого мастера
-        self.side_letters = ()   # буквы, расставленные дизайнером, если плотность с них
-        self.zero_scale = {}     # с нуля: группа → эталон / угаданное (поправка этого мастера)
-        self.zero_stem = None    # с нуля: толщина штамба (доля роста) — место мастера на оси веса
+        self.from_zero = False   # spaced from scratch (`SpacingRule.from_zero`)
+        self.side_h = None       # white at the H side, 1/1000 em, if from scratch
+        self.side_source = None  # where the from-scratch density came from: "set" — number, "hand" — letters, "guess" — shapes,
+                                 # "carried" — correction from another master
+        self.side_letters = ()   # letters spaced by the designer, if density is from them
+        self.zero_scale = {}     # from scratch: group → reference / guessed (this master's correction)
+        self.zero_stem = None    # from scratch: stem thickness (share of x-height) — master's position on the weight axis
 
     @property
     def threshold_units(self):
@@ -200,8 +200,8 @@ class SpacingPlan:
 
     @property
     def deviating(self):
-        """Знаки, выбившиеся из правила, — от худшего к лучшему; составные
-        идут независимо от порога: они заведены только для правленых баз"""
+        """Glyphs off from the rule — worst to best; composites go regardless
+        of threshold: they are included only for changed bases"""
         порог = self.threshold_units
         вышло = [з for з in self.items if з.applied(порог)]
         вышло.sort(key=lambda з: (-з.shift, з.name))
@@ -214,7 +214,7 @@ class SpacingPlan:
         return None
 
 
-# ── высоты ──
+# ── heights ──
 
 def _letter_height(master, code):
     i = master.glyph(code)
@@ -227,13 +227,13 @@ def _letter_height(master, code):
     return r[3] - r[1]
 
 
-# буквы, что стоят верхом на росте строчных и на высоте прописных
+# letters that sit with their tops at lowercase x-height and cap height
 _НА_РОСТЕ = "xzvwunmrsнпимтшкгв"
 _НА_КАПИТЕЛИ = "HINEZTFLKXMНПИТЕШГЖКМ"
 
 
 def _median_top(master, буквы):
-    """Медиана верхов букв; меньше трёх букв с рисунком — None"""
+    """Median of letter tops; fewer than three letters with outlines — None"""
     from .geometry import contours_rect
     верхи = []
     for ch in буквы:
@@ -247,14 +247,14 @@ def _median_top(master, буквы):
 
 
 def by_letters(master, капитель, рост):
-    """Поправка окна к высотам (вне исходного правила): высота, что
-    разошлась с медианой верхов букв больше допуска, заменяется медианой.
-    Исходное правило перемеряет рост по габариту одной «x», а у рукописных
-    и акцидентных шрифтов «x» бывает с росчерками вверх и вниз: у шрифта
-    в духе Конашевича габарит «x» — 671 при росте 433, и почти все строчные
-    оказывались «вне строки» и не мерились (сообщение на TypeDrawers,
-    23.10.2026). У обычных шрифтов медиана сходится с прежней высотой в
-    пределах допуска, и ничего не меняется"""
+    """Window correction to heights (outside the original rule): a height that
+    differs from the median of letter tops by more than the tolerance is
+    replaced with the median. The original rule remeasures x-height by the
+    bbox of a single «x», but in cursive and display fonts «x» can have
+    flourishes up and down: in a Konashevich-style font the «x» bbox is 671
+    with x-height 433, and nearly all lowercase were “out of line” and not
+    measured (message on TypeDrawers, 23.10.2026). In regular fonts the
+    median matches the previous height within tolerance, and nothing changes"""
     допуск = float(master.upm) * DECLARED_HEIGHT_TOLERANCE
     мера = _median_top(master, _НА_КАПИТЕЛИ)
     if мера is not None and abs(капитель - мера) > допуск:
@@ -266,10 +266,10 @@ def by_letters(master, капитель, рост):
 
 
 def heights(master, robust=False):
-    """Капитель и рост строчных: объявленные, но перемеренные по «H» и «x»,
-    если разошлись с рисунком больше 6 % кегля; `robust` — ещё и сверенные
-    с медианой верхов букв (`by_letters`).
-    Ответ — (кегль, капитель, рост)"""
+    """Small caps and x-height: as declared, but re-measured from «H» and «x»
+    if they differ from the outline by more than 6% of the em; `robust` — also checked
+    against the median of letter tops (`by_letters`).
+    Returns — (em size, cap height, x-height)"""
     upm = float(master.upm)
     допуск = upm * DECLARED_HEIGHT_TOLERANCE
     капитель = float(master.cap_height) if master.cap_height else None
@@ -287,15 +287,15 @@ def heights(master, robust=False):
     return (upm, капитель, рост)
 
 
-# ── отбор и группы ──
+# ── selection and groups ──
 
 def _valid_scalar(code):
     return code is not None and 0 <= code <= 0x10FFFF and not (0xD800 <= code <= 0xDFFF)
 
 
 def skipped(code, contours, advance):
-    """Знаки, по которым не судят площадью белого: без ширины и рисунка,
-    модификаторы и одиночные диакритики, всё, что не буква"""
+    """Glyphs not judged by white area: no width or outlines, modifiers and
+    standalone accents, anything that's not a letter"""
     if advance <= 0:
         return True
     if not contours:
@@ -310,7 +310,7 @@ def skipped(code, contours, advance):
 
 
 def group(code, x_height, cap_height, upm):
-    """Группа знака по регистру; юникейс — одна группа"""
+    """Glyph's group by case; unicase — one group"""
     if not x_height > 0 or not _valid_scalar(code):
         return OTHER
     if not cap_height - x_height > upm * 0.05:
@@ -323,9 +323,9 @@ def group(code, x_height, cap_height, upm):
 
 
 def name_bases(name, master, codes):
-    """Буквы, по которым судится знак без кода, — по имени: «R.ss01» — «R»,
-    «f_f_i» — «f» слева и «i» справа, «a.sc» — капитель. Ответ —
-    (код слева, код справа, капитель) или None"""
+    """Letters by which a glyph without a code is judged — by name: «R.ss01» — «R»,
+    «f_f_i» — «f» on the left and «i» on the right, «a.sc» — small cap.
+    Returns — (left code, right code, small cap) or None"""
     части = name.split(".")
     ствол = части[0]
     if not ствол:
@@ -348,7 +348,7 @@ def name_bases(name, master, codes):
 
 
 def body_in_line(edges, top, x_height, upm, rule=None):
-    """Тело знака в строке — крайние чернила в полосе высот группы"""
+    """Glyph body in the line — extreme ink in the group's height band"""
     rule = rule or SpacingRule()
     выступ = rule.overshoot * x_height
     профиль = ink_profile(edges, -выступ, top + выступ, upm / 256)
@@ -366,8 +366,8 @@ def _profile_body(профиль):
 
 
 def base_body(code, glyph, master, x_height, cap_height, rule=None):
-    """Знак с диакритикой, у которого тело в строке то же, что у основы:
-    «ї» — «і», «й» — «и». Ответ — (номер основы, своё тело, тело основы)"""
+    """Accented glyph whose in-line body is the same as the base:
+    «ї» — «і», «й» — «и». Returns — (base index, own body, base body)"""
     rule = rule or SpacingRule()
     upm = float(master.upm)
     код_базы = base_code(code)
@@ -393,8 +393,8 @@ def base_body(code, glyph, master, x_height, cap_height, rule=None):
 
 
 def mark_base(name, code, master, codes, among):
-    """Имя основы знака с диакритикой среди `among`: по разложению Юникода,
-    у знака без кода — по стволу имени с тем же хвостом"""
+    """Base name of an accented glyph among `among`: by Unicode decomposition,
+    for a glyph without a code — by name stem with the same suffix"""
     def имя_глифа(к):
         i = master.glyph(к)
         return master.name(i) if i is not None else None
@@ -428,15 +428,15 @@ def mark_base(name, code, master, codes, among):
 
 
 def out_of_line(rect, top):
-    """Знак вне строки — надстрочный или подстрочный: площадью не измерить"""
+    """Glyph out of line — superscript or subscript: can't measure by area"""
     if not top > 0:
         return True
     return rect[1] > top * 0.35 or rect[3] < top * 0.68
 
 
 def white(профиль, advance, глубина):
-    """Площадь белого слева и справа с ограничением глубины; строка без
-    чернил считается белой ровно на глубину"""
+    """White area on the left and right with depth limit; a line without ink
+    counts as white exactly to the depth"""
     тело = _profile_body(профиль)
     if тело is None:
         return (0.0, 0.0, 0.0)
@@ -457,33 +457,33 @@ def white(профиль, advance, глубина):
 
 
 def white_soft(профиль, advance, rule, upm, entry=False):
-    """Площадь белого слева и справа — мягко (поправка окна, вне исходного
-    правила; задачи #1 и #2 на GitHub).
+    """White area on the left and right — soft (window correction, outside the original
+    rule; issues #1 and #2 on GitHub).
 
-    `white` считает белое от крайней точки вглубь на `depth` полностью, а
-    дальше — никак. Так у открытых сторон (С, Л, л, е, A, V) пропадает белое
-    сразу за границей, и пары с ними остаются разреженными, а белое за
-    бруском засечки считается пробелом целиком, и засечные буквы сходятся
-    теснее круглых. Здесь белое от крайней точки весит полностью только на
-    `plateau`, дальше вес убывает экспонентой с шагом `tail`; белое глубже
-    «конуса» видимости (от чернил соседних строк вглубь с наклоном
-    `shelter_slope`) укрыто выступом сверху или снизу — перекладиной,
-    засечкой, свесом — и весит `shelter_weight`. Если сторона — прямой штамб
-    с короткой засечкой (в средней полосе высоты чернила стоят ровной стенкой
-    не дальше `serif_depth` от конца засечки), белое между концом засечки и
-    штамбом весит `serif_weight`, а глубина дальше меряется от штамба: глаз
-    видит краем буквы штамб, засечку — отчасти. Числа подобраны на 11 хорошо
-    расставленных антиквах и гротесках: разброс белого их сторон вокруг
-    медианы шрифта — 7,8 % против 10,7 % у жёсткого предела, без перекоса по
-    видам сторон; у пяти хорошо расставленных брусковых — 8,8 % против 9,2 %.
-    Вес засечки 75 %, а не меньше: при 50 % узкий брусковый шрифт с короткими
-    засечками выравнивается так же, но хорошо расставленные шрифты
-    сдвигаются заметно больше (у одной из антикв — 43 буквы вместо 24; замеры
-    23.10.2026). `entry` — строчная шрифта рукописного строения
-    (`cursive_of`): если засечки нет, а слева вверху выступает вход (справа
-    внизу — выход), белое между его концом и телом стороны весит так же,
-    как за засечкой, а глубина дальше меряется от тела. Строка без чернил
-    считается белой на всю глубину учёта"""
+    `white` counts white from the extreme point inward to `depth` fully, and
+    beyond that — not at all. So on open sides (С, Л, л, е, A, V) white disappears
+    right past the boundary, and pairs with them remain loose, while white beyond
+    the serif bar is counted as space entirely, and serifed letters come closer
+    than round ones. Here white from the extreme point weighs fully only at
+    `plateau`, beyond that weight decays exponentially with step `tail`; white deeper
+    than the “cone” of visibility (from ink of adjacent lines inward with slope
+    `shelter_slope`) is sheltered by a protrusion above or below — crossbar,
+    serif, overshoot — and weighs `shelter_weight`. If the side is a straight stem
+    with a short serif (in the middle band of height ink stands as an even wall
+    no farther than `serif_depth` from the serif end), white between the serif end and
+    stem weighs `serif_weight`, and depth beyond is measured from the stem: the eye
+    sees the stem as the letter's edge, the serif — partly. Numbers are tuned on 11 well-
+    spaced serifs and sans-serifs: scatter of white on their sides around the
+    font's median — 7.8% vs. 10.7% with hard limit, without bias by
+    side types; for five well-spaced slab serifs — 8.8% vs. 9.2%.
+    Serif weight 75%, not less: at 50% a narrow slab serif font with short
+    serifs aligns the same, but well-spaced fonts
+    shift noticeably more (for one serif — 43 glyphs instead of 24; measurements
+    23.10.2026). `entry` — lowercase of a cursive structure font
+    (`cursive_of`): if there is no serif, but an entry protrudes at top left (at bottom
+    right — exit), white between its end and the side's body weighs the same
+    as beyond a serif, and depth beyond is measured from the body. A line without ink
+    is considered white to the full accounting depth"""
     тело = _profile_body(профиль)
     if тело is None:
         return (0.0, 0.0, 0.0)
@@ -506,7 +506,7 @@ def white_soft(профиль, advance, rule, upm, entry=False):
         return полка + хвост * (1.0 - math.exp(-(d - полка) / хвост))
 
     def засечка(отступы):
-        """Глубина штамба за короткой засечкой, иначе 0"""
+        """Depth of the stem beyond a short serif, otherwise 0"""
         if засечка_вес >= 1.0:
             return 0.0
         n = len(отступы)
@@ -554,9 +554,9 @@ def white_soft(профиль, advance, rule, upm, entry=False):
 
 
 def body_behind_entry(отступы, доля, вынос, сверху):
-    """Глубина тела стороны за входом (вверху, `сверху`) или выходом (внизу):
-    тело — нижние `доля` высоты стороны (у выхода — верхние), вход — выступ
-    остальной части дальше тела не меньше чем на `вынос`; иначе 0"""
+    """Depth of the side's body past the entry (top, `from_top`) or exit (bottom):
+    body — the lower `share` of the side's height (upper at exit), entry — the overhang
+    of the rest past the body by at least `overshoot`; otherwise 0"""
     ряд = отступы if сверху else отступы[::-1]
     граница = int(доля * len(ряд))
     тело = [d for d in ряд[:граница] if d != INF]
@@ -567,18 +567,18 @@ def body_behind_entry(отступы, доля, вынос, сверху):
     return c if c - min(вход) >= вынос else 0.0
 
 
-# Буквы со штамбом слева: по ним видно строение шрифта
+# Letters with a stem on the left: they reveal the font's structure
 _ШТАМБОВЫЕ = "nmuirpинпшщцр"
 
 
 def cursive_of(master, рост, шаг, наклон=0.0, rule=None):
-    """Шрифт рукописного строения (поправка окна, вне исходного правила):
-    у строчных со штамбом слева (n, m, u, i, r, p, и, н, п, ш, щ, ц, р)
-    вверху выступает вход — крючок, дуга, — а низ без засечки. У прямых
-    засечка сверху и снизу одна (разница 0), у гротеска её нет; у десяти
-    курсивов вход выступает на 68–112 тысячных кегля, у рукописного
-    прямого шрифта — на 132 (замер 23.10.2026). Решает медиана разницы
-    «вход − низ» по буквам: не меньше `cursive_entry`"""
+    """Script-style font (window correction, outside the original rule):
+    in lowercase with a left stem (n, m, u, i, r, p, и, н, п, ш, щ, ц, р)
+    the top has a protruding entry — a hook, an arc — and the bottom has no serif. In upright
+    serifs top and bottom are the same (difference 0), in sans-serif there are none; in ten
+    italics the entry protrudes by 68–112 per 1000 em, in a script-style
+    upright font — by 132 (measured 23.10.2026). Decided by the median difference
+    “entry − bottom” across letters: not less than `cursive_entry`"""
     rule = rule or SpacingRule()
     upm = float(master.upm)
     разницы = []
@@ -615,19 +615,19 @@ class _Measure:
 
 
 def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=False):
-    """Замер и расчёт апрошей по мастеру.
+    """Measuring and calculating spacing for a master.
 
-    `looseness` — разрядка в долях: эталон белого у всех групп умножается
-    на 1 + looseness (−0,1 — плотнее на десятую, +0,1 — свободнее); 0 —
-    исходное правило как есть. `fixed` — имена знаков, которых правило
-    не трогает: цель у них — нынешние поля, и их основа для диакритики,
-    составных и знаков препинания тоже стоит на месте"""
+    `looseness` — looseness as a share: the white reference for all groups
+    is multiplied by 1 + looseness (−0.1 — tighter by a tenth, +0.1 —
+    looser); 0 — the original rule as is. `fixed` — glyph names the rule
+    doesn't touch: their target is the current sidebearings, and their base
+    for accents, composites and punctuation also stays in place"""
     rule = rule or SpacingRule()
     from . import zero
     с_нуля = rule.from_zero is True or (rule.from_zero == "auto" and zero.unspaced(master))
     своё_правило = rule
     if с_нуля:
-        # своей расстановки нет: правится каждый знак, как бы мало он ни ушёл
+        # no spacing of its own: every glyph is changed, however little it's off
         rule = copy.copy(rule)
         rule.threshold = 0.5
     upm, капитель, рост = heights(master, rule.robust_heights)
@@ -635,17 +635,17 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
     шаг = upm / 256
     глубина = rule.depth * upm
     выступ = rule.overshoot * рост
-    # курсив меряется вдоль наклона (`deskewed`): иначе его штамбы дают
-    # белое треугольниками, и стороны с наклоном выходят неровными
+    # italic is measured along the slant (`deskewed`): otherwise its stems give
+    # white in triangles, and slanted sides come out uneven
     наклон = slant_of(getattr(master, "italic_angle", 0.0)) if rule.slant else 0.0
-    # у рукописного строения белое за входом строчных — от тела стороны
+    # in cursive structure white beyond the lowercase entry — from the side body
     рукописный = rule.soft and rule.cursive and cursive_of(master, рост, шаг, наклон, rule)
 
     профили = {}
     высотаЗоны = 0.0
     замеры = []
 
-    # обход по глифам: у юникейса один рисунок стоит на двух кодах
+    # loop over glyphs: in unicase one outline sits on two codes
     кодГлифа = _min_codes(master)
     обход = [(i, к, к, к, False) for i, к in sorted(кодГлифа.items(), key=lambda п: п[1])]
     for i in range(master.num_glyphs):
@@ -725,7 +725,7 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
         з.безКода = код is None or (component_metrics and bool(базы))
         замеры.append(з)
 
-    # ── эталон: медиана площади белого по группе ──
+    # ── reference: median white area by group ──
     эталоны = {}
     for г in (LOWER, UPPER):
         слева = [з.белоеСлева for з in замеры if not з.безКода and з.группа == г]
@@ -747,11 +747,11 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
         с_нуля_вышло = _zero_targets(master, опорные_замеры, профили, rule.side_h * upm / 1000.0, рост, капитель,
                                      рукописный, rule.zero_scale)
         if с_нуля_вышло is None:
-            # плотность не задать (нет ни букв-образцов, ни форм для угадывания): правило как есть
+            # density cannot be set (no sample letters, no shapes to guess from): rule as is
             с_нуля, rule = False, своё_правило
         else:
             эталоны.update(с_нуля_вышло.targets)
-    # без разрядки: по ним решается, выбился ли знак, если разрядка общая
+    # without looseness: they decide if a glyph is off, when looseness is shared
     эталоны_ровно = dict(эталоны)
     if looseness:
         for г in эталоны:
@@ -759,7 +759,7 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
     общая = bool(looseness) and rule.even_density
     порог = rule.threshold * upm / 1000
 
-    # ── целевые отступы: за раз не дальше полупросвета между штамбами ──
+    # ── target sidebearings: at once no farther than half the gap between stems ──
     def полпросвета(коды, y):
         for к in коды:
             i = master.glyph(к)
@@ -792,8 +792,8 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
             continue
         плотЛ = плотП = 0
         if общая:
-            # выравнивание — против эталона без разрядки и только за порогом;
-            # разрядка — одна на группу: (цель − цель без разрядки) / высота
+            # alignment — against the reference without looseness and only past threshold;
+            # looseness — one per group: (target − target without looseness) / height
             сдвигЛ = в_пределе((эталоны_ровно[з.группа] - з.белоеСлева) / з.высотаСлева, з.группа)
             сдвигП = в_пределе((эталоны_ровно[з.группаСправа] - з.белоеСправа) / з.высотаСправа,
                                з.группаСправа)
@@ -824,7 +824,7 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
                                  з.белоеСлева, з.белоеСправа, новыйL, новыйR,
                                  новыйL + чернила + новыйR, dense_left=плотЛ, dense_right=плотП))
 
-    # ── знак с диакритикой — по своей основе ──
+    # ── accented glyph — by its base ──
     измеренные = {}
     for з in items:
         if з.name not in измеренные:
@@ -861,7 +861,7 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
             items[и].dense_left, items[и].dense_right = основа.dense_left, основа.dense_right
             items[и].forced = основа.forced and (сдвигЛ != 0 or сдвигП != 0)
 
-    # ── составные наследуют метрики базы ──
+    # ── composites inherit the base's metrics ──
     по_имени = {з.name: з for з in items}
     for i, код, базы in составные:
         if master.name(i) in fixed:
@@ -884,13 +884,13 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
                                  advance + разница, derived=True, dense_left=основа.dense_left,
                                  dense_right=основа.dense_right))
 
-    # ── цифры — после составных: верхние и дробные индексы из компонентов
-    # цифр за ними не едут ──
+    # ── figures — after composites: superior and fractional indices from figure
+    # components don't follow them ──
     if rule.figures:
         items += figure_items(master, rule, эталоны, эталоны_ровно, замеры, шаг, в_пределе, порог,
                               общая, fixed)
 
-    # ── знаки препинания: своя мера, против штамба прямой буквы ──
+    # ── punctuation: its own measure, against the stem of an upright letter ──
     items += [з for з in mark_items(master, items, rule.threshold * upm / 1000, рост, капитель, rule, с_нуля)
               if з.name not in fixed]
     ширины = {з.name: з.target_advance for з in items if (общая or с_нуля) and з.applied(порог)}
@@ -905,30 +905,30 @@ def plan(master, rule=None, looseness=0.0, fixed=frozenset(), component_metrics=
 
 
 class _ZeroTargets:
-    """Эталоны с нуля: `targets` — группа → белое; `source` — "set", "hand"
-    или "guess"; `letters` — буквы-образцы; `side_h` — то же как белое у
-    стороны H, тысячные кегля; `scale` — группа → эталон / угаданное;
-    `stem` — толщина штамба, доля роста (место мастера на оси веса)"""
+    """References from scratch: `targets` — group → white; `source` — “set”,
+    “hand” or “guess”; `letters` — sample letters; `side_h` — the same as
+    white at the H side, 1/1000 em; `scale` — group → reference / guessed;
+    `stem` — stem thickness, share of x-height (master position on weight axis)"""
     __slots__ = ("targets", "source", "letters", "side_h", "scale", "stem")
 
 
 def _zero_targets(master, замеры, профили, поле, рост, капитель, рукописный, масштаб=None):
-    """Эталоны белого шрифту без своей расстановки, по старшинству:
+    """White area references for a font with no spacing, in order of priority:
 
-    0. `масштаб` — поправка к угаданному от другого мастера того же шрифта
-       (`auto._carry_zero`): число и свои образцы тогда не в счёт;
-    1. `поле` (единицы шрифта, 0 — нет) — число из окна: H встаёт со средним
-       белым у стороны `поле`, другие группы — с той же поправкой к тому, что
-       вышло бы без числа;
-    2. буквы, расставленные дизайнером (`zero.hand_spaced`): эталон группы —
-       среднее белое их сторон, другая группа — угаданное с той же поправкой.
-       Образцы выравниваются со всеми: оставь их как есть — и та же по форме
-       буква (h рядом с n) встала бы иначе, чем образец;
-    3. угадывание по форме (`zero.guess`): белое на строку полосы, умноженное
-       на высоту полосы группы (медиана по буквам).
+    0. `scale` — correction to the value guessed from another master of the same font
+       (`auto._carry_zero`): the number and own samples don't count then;
+    1. `side` (font units, 0 — none) — number from the window: H is set with the median
+       white of the `side` side, other groups — with the same correction to what
+       would result without the number;
+    2. letters spaced by the designer (`zero.hand_spaced`): the group's reference —
+       median white of their sides, the other group — guessed with the same correction.
+       Samples are aligned with all: leave them as is — and a letter of the same shape
+       (h next to n) would be set differently than the sample;
+    3. guessing from the shapes (`zero.guess`): white per line of the stripe, multiplied
+       by the stripe height of the group (median across letters).
 
-    Белое мягкой меры растёт с полем линейно (на высоту полосы за единицу).
-    None — эталон не задать"""
+    White of the soft measure grows linearly with the sidebearing (by stripe height per unit).
+    None — reference cannot be set"""
     from . import zero
 
     def поле_сейчас(з):
@@ -938,7 +938,7 @@ def _zero_targets(master, замеры, профили, поле, рост, ка
         края = [(л + з.advance - п) / 2.0 for л, п in zip(профиль.left, профиль.right) if л is not None]
         return sum(края) / len(края) if края else None
 
-    # прямая буква — мерка числа из окна и его вид в отчёте
+    # upright letter — measure of the number from the window and its form in the report
     прямая = None
     for к in (0x48, 0x49, 0x4E, 0x41D):
         з = next((з for з in замеры if з.код == к and з.группа == з.группаСправа), None)
@@ -946,7 +946,7 @@ def _zero_targets(master, замеры, профили, поле, рост, ка
             прямая = з
             break
 
-    # группа правила для прописных и строчных: у юникейса все буквы — в одной
+    # rule group for capitals and lowercase: in unicase all letters — in one
     группа = {}
     for регистр, буквы in (("upper", zero.CAPS), ("lower", zero.SMALL)):
         коды = {ord(с) for с in буквы} | {zero.TWINS[с] for с in буквы if с in zero.TWINS}
@@ -1014,9 +1014,9 @@ def _zero_targets(master, замеры, профили, поле, рост, ка
 
 
 def space_target(master, rule=None, ширины=None):
-    """Цель по ширине межсловного пробела — доля медианной строчной;
-    `ширины` — ширины знаков после расчёта (при общей разрядке строчные
-    уже, и пробел меряется по ним)"""
+    """Target for word space width — share of the median lowercase; `widths` —
+    glyph widths after calculation (with shared looseness lowercase are
+    narrower, and space is measured by them)"""
     rule = rule or SpacingRule()
     пробел = master.glyph(0x20)
     if пробел is None:
@@ -1030,7 +1030,7 @@ def space_target(master, rule=None, ширины=None):
     цель = rnd(мед * rule.word_gap)
     выбился = float(ширина) - цель > цель * rule.word_gap_slack
     if выбился and rule.word_gap_edge:
-        # до края допуска, на единицу внутрь: повторный расчёт его не тронет
+        # to the tolerance edge, one unit inward: a repeated calculation won't touch it
         цель = math.floor(цель * (1 + rule.word_gap_slack))
     return SpaceTarget(ширина, int(цель), мед, rule.word_gap, выбился)
 
@@ -1053,7 +1053,7 @@ def lower_widths(master, г, robust=False, ширины=None):
     return вышло
 
 
-# ── знаки препинания ──
+# ── punctuation ──
 
 class _Norm:
     __slots__ = ("median", "low", "high")
@@ -1071,8 +1071,8 @@ def _n(*числа):
     return (_Norm(*числа[:3]), _Norm(*числа[3:]))
 
 
-# слева — поле после буквы, справа — перед буквой; в долях просвета между
-# штамбами «nn»: медиана и четверти по замерам выверенных шрифтов
+# left — sidebearing after a letter, right — before a letter; as shares of the gap
+# between stems of "nn": median and quartiles from measurements of refined fonts
 MARK_NORMS = {
     0x2E: _n(0.86, 0.83, 0.99, 0.92, 0.88, 0.99),     # .
     0x2C: _n(0.77, 0.70, 0.88, 0.91, 0.83, 0.98),     # ,
@@ -1111,11 +1111,11 @@ MARK_NORMS = {
     0xA7: _n(0.79, 0.75, 0.86, 0.85, 0.81, 0.88),     # §
 }
 
-# Символы — только для шрифта без своей расстановки (`plan`, с нуля): там их
-# нынешние поля ничего не значат. Те же доли просвета «nn», медиана и четверти
-# по 139 профессиональным начертаниям (замер 25.10.2026). Знак с кодом из
-# символов и знаков препинания, которого нет ни здесь, ни в `MARK_NORMS`,
-# ставится по общей норме — медиане всех знаков таблиц
+# Symbols — only for a font with no spacing of its own (`plan`, from scratch): there
+# their current sidebearings mean nothing. Same shares of the "nn" gap, median and quartiles
+# from 139 professional styles (measured 25.10.2026). A glyph with a code from
+# symbols and punctuation that's neither here nor in `MARK_NORMS`
+# is set by the general norm — the median of all glyphs in the tables
 SYMBOL_NORMS = {
     0x2B: _n(0.85, 0.75, 1.01, 0.84, 0.76, 1.00),     # +
     0x2212: _n(0.86, 0.75, 1.03, 0.86, 0.76, 1.01),   # −
@@ -1190,16 +1190,16 @@ SYMBOL_NORMS = {
     0x2DD: _n(0.93, 0.64, 1.21, 0.53, 0.07, 0.86),    # ˝
 }
 SYMBOL_DEFAULT = _n(0.79, 0.69, 0.89, 0.77, 0.67, 0.87)
-# Общей норме не подлежат знаки со своим устройством: псевдографика и блоки
-# смыкаются краями, вертикальные и полноширинные формы — для восточноазиатского
-# письма, дробная и косая черта деления заходят на цифры, отдельные акценты (Sk)
-# у дизайнеров разбросаны слишком широко
+# The general norm doesn't apply to glyphs with their own structure: box drawing and blocks
+# touch at the edges, vertical and full-width forms — for East Asian
+# letters, fraction and division slash overlap figures, separate accents (Sk)
+# too widely spaced by the designers
 SYMBOL_DEFAULT_SKIP = ((0x2500, 0x259F), (0xFE10, 0xFE1F), (0xFE30, 0xFE4F), (0x3000, 0x303F),
                        (0xFF00, 0xFFEF), (0x2044, 0x2044), (0x2215, 0x2215))
 
 
 def _default_sign(код):
-    """Символ с кодом, которому с нуля годится общая норма (`SYMBOL_DEFAULT`)"""
+    """A symbol codepoint that fits the general rule from scratch (`SYMBOL_DEFAULT`)"""
     import unicodedata
     if not is_sign(код) or any(н <= код <= в for н, в in SYMBOL_DEFAULT_SKIP):
         return False
@@ -1207,8 +1207,8 @@ def _default_sign(код):
 
 
 def stem_sides(master, glyph, y):
-    """Поля штамба на высоте y: от начала знака до чернил и от чернил до
-    конца ширины"""
+    """Stem sidebearings at height y: from the glyph start to the ink and from
+    the ink to the advance width end"""
     шаг = float(master.upm) / 200
     профиль = ink_profile(master.glyphs[glyph].edges, y - шаг / 2, y + шаг / 2, шаг)
     if профиль is None:
@@ -1221,14 +1221,14 @@ def stem_sides(master, glyph, y):
 
 
 def _protruding_sides(master, glyph, поля, верх, rule):
-    """Поля прямой буквы для знаков препинания с выступом (поправка окна, вне
-    исходного правила): если крайняя точка стороны лежит в середине высоты
-    строки (20–80 %) и выступает за штамб дальше короткой засечки
-    (`serif_depth`), краем буквы считается она. У рукописного шрифта с
-    входящей дугой кончик дуги у n — на 70 % роста и на 155 единиц левее
-    штамба, и по штамбу знаки препинания отходили от слов (замер
-    23.10.2026). Засечки (даже длинные, на 8–10 % кегля) и входящие штрихи
-    курсивов стоят у базовой линии и верха строки — их это не касается"""
+    """Sidebearings of an upright letter for punctuation with overhang (window correction, outside
+    the original rule): if the extreme point of the side lies in the middle of the line
+    height (20–80%) and protrudes beyond the stem farther than a short serif
+    (`serif_depth`), it is considered the edge of the letter. In a script font with an
+    incoming arc, the tip of the arc at n is at 70% of x-height and 155 units to the left
+    of the stem, and punctuation moved away from words by the stem (measured
+    23.10.2026). Serifs (even long ones, 8–10% of em) and incoming strokes
+    of italics stand at the baseline and top of the line—this does not apply to them"""
     профиль = ink_profile(master.glyphs[glyph].edges, 0, верх, float(master.upm) / 200)
     if профиль is None:
         return поля
@@ -1255,18 +1255,18 @@ def _protruding_sides(master, glyph, поля, верх, rule):
 
 
 def mark_items(master, letters, порог, рост, капитель, rule=None, с_нуля=False):
-    """Апроши знаков препинания — с кодом и их варианты без кода
-    («parenleft.case» берёт норму «(» и меряется против «H»).
+    """Spacing for punctuation marks — with codepoint and their variants without codepoint
+    («parenleft.case» takes the norm of «(» and is measured against «H»).
 
-    `с_нуля` — у шрифта нет своей расстановки: нынешние поля знаков ничего
-    не значат, поэтому знак встаёт прямо на медиану нормы, без допуска и
-    предела; к знакам препинания добавляются символы (`SYMBOL_NORMS`), а
-    прочие символы с кодом встают по общей норме (`SYMBOL_DEFAULT`)
+    `from_scratch` — the font has no spacing of its own: current glyph sidebearings
+    mean nothing, so the glyph is placed directly at the norm's median, without tolerance
+    or limit; symbols (`SYMBOL_NORMS`) are added to punctuation marks, and
+    other glyphs with codepoint are placed by the general norm (`SYMBOL_DEFAULT`)
 
-    При общей разрядке (у буквы-эталона есть `dense_left`/`dense_right`)
-    выбился ли знак, решается против буквы без разрядки, а разрядка
-    переходит на знак той же долей просвета: белое «буква + знак» сжимается
-    так же, как просвет между штамбами"""
+    With overall looseness (the reference letter has `dense_left`/`dense_right`)
+    whether the glyph is out of range is decided against the letter without looseness,
+    and the looseness transfers to the glyph with the same share of counter: white area
+    «letter + glyph» is compressed the same way as the gap between stems"""
     from .geometry import contours_rect
 
     def эталон(коды, высота, с_разрядкой=True):
@@ -1337,8 +1337,8 @@ def mark_items(master, letters, порог, рост, капитель, rule=Non
             поля_р = прописная_р if прописная_р is not None else строчная_р
         if норма is None or поля is None:
             continue
-        # составной знак едет за базой; с нуля базы-символа может не быть в
-        # расчёте (½ из .numr и .dnom) — тогда он ставится по норме сам
+        # composite glyph follows the base; from scratch the base symbol may not be in
+        # calculation (½ from .numr and .dnom) — then it is set to the target automatically
         if master.component_bases(i) and not с_нуля:
             continue
         advance = master.advance(i)
@@ -1364,7 +1364,7 @@ def mark_items(master, letters, порог, рост, капитель, rule=Non
         новыйR = поле(справа, норма[1], rsb, поля[0])
         плотЛ = плотП = 0
         if поля_р is not None and поля_р != поля:
-            # разрядка: знак держит свою долю просвета (новую, если правится)
+            # looseness: a glyph keeps its share of the counter (new if changed)
             правится = max(abs(новыйL - lsb), abs(новыйR - rsb)) >= порог
             if not правится:
                 новыйL, новыйR = lsb, rsb
@@ -1383,15 +1383,15 @@ def mark_items(master, letters, порог, рост, капитель, rule=Non
 
 
 def figure_items(master, rule, эталоны, эталоны_ровно, замеры, шаг, в_пределе, порог, общая, fixed):
-    """Пропорциональные цифры 0–9 (поправка окна, вне исходного правила):
-    белое в полосе от базовой линии до медианы верхов цифр, цель — белое на
-    строку той группы, чей рост у цифр: выше середины между ростом и
-    капителью — прописных, ниже — строчных (нет такой группы — другой).
-    Цифры одной ширины (табличные) не трогаются. В исходном правиле цифры
-    не мерятся вовсе, а кернинг файла заменяется целиком — у шрифтов, где
-    пары цифр кернились, они расходятся (опыт на 56 шрифтах 24.10.2026:
-    ровность цифр 18,7 % против 16,0 % у оригиналов; с этим и кернингом
-    пар цифр — 12,2 %)"""
+    """Proportional figures 0–9 (window correction, outside the original rule):
+    white in the strip from baseline to the median of figure tops, target — white per
+    line of the group whose height the figures match: above midpoint between x-height and
+    small caps — capitals, below — lowercase (no such group — the other).
+    Monospaced figures (tabular) are not touched. In the original rule figures
+    are not measured at all, and file kerning is replaced entirely — in fonts where
+    figure pairs were kerned, they spread apart (test on 56 fonts 24.10.2026:
+    figure evenness 18.7 % vs. 16.0 % in originals; with this and kerning of
+    figure pairs — 12.2 %)"""
     from .geometry import contours_rect
     цифры = []
     for к in range(0x30, 0x3A):
@@ -1458,7 +1458,7 @@ def figure_items(master, rule, эталоны, эталоны_ровно, зам
 
 
 def is_digit_name(name):
-    """Цифра по имени глифа: «one.tf», «two.tnum», «uni0033.osf»"""
+    """Digit by glyph name: «one.tf», «two.tnum», «uni0033.osf»"""
     куски = [к for к in name.split(".") if к]
     основа = куски[0] if куски else name
     if основа in ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"):

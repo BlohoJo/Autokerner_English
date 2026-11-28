@@ -1,12 +1,12 @@
-"""Геометрия контуров: габариты, ломаные, профиль чернил.
+"""Contour geometry: bounds, polylines, ink profile.
 
-Перенос исходной программы (Swift). Числа отсюда идут в поля и
-кернинг, поэтому порядок действий повторён дословно: другой порядок даёт
-другие последние биты, а на границе порога — другое решение.
+Port of the original program (Swift). Numbers from here go into sidebearings and
+kerning, so the order of operations is repeated verbatim: a different order gives
+different last bits, and at the threshold boundary — a different decision.
 
-Контур — список вызовов пера в виде fontTools:
-    ("moveTo", (x, y)), ("lineTo", (x, y)), ("curveTo", p1, p2, p3),
-    ("qCurveTo", [вне...], конец или None), ("closePath",), ("endPath",)
+Contour — list of pen calls as fontTools:
+    (“moveTo”, (x, y)), (“lineTo”, (x, y)), (“curveTo”, p1, p2, p3),
+    (“qCurveTo”, [off...], end or None), (“closePath”,), (“endPath”,)
 """
 
 import math
@@ -15,10 +15,10 @@ import struct
 INF = float("inf")
 
 
-# ── округления как в Swift ──
+# ── rounding as in Swift ──
 
 def rnd(x):
-    """`Double.rounded()` Swift: половина — от нуля (у Python `round` — к чётному)"""
+    """`Double.rounded()` Swift: half — away from zero (Python `round` — to even)"""
     if x != x or x in (INF, -INF):
         return x
     if x < 0:
@@ -33,7 +33,7 @@ def irnd(x):
 
 
 def f32(x):
-    """`Float(x)`: двойная точность в одинарную, к ближайшему"""
+    """`Float(x)`: double precision to single, to nearest"""
     return struct.unpack("f", struct.pack("f", x))[0]
 
 
@@ -46,7 +46,7 @@ INT16_MAX = 32767
 
 
 def median(values):
-    """Медиана: у чётного ряда — среднее двух серединных"""
+    """Median: for an even series — average of the two middle values"""
     if not values:
         return 0.0
     ряд = sorted(values)
@@ -56,7 +56,7 @@ def median(values):
     return (ряд[середина - 1] + ряд[середина]) / 2
 
 
-# ── габарит: зеркало BoundsPen (fontTools.misc.bezierTools) ──
+# ── bounds: mirror of BoundsPen (fontTools.misc.bezierTools) ──
 
 EPSILON = 1e-10
 
@@ -132,7 +132,7 @@ def _updated(r, p):
 
 
 def _unfold_quad(вне, конец, перо):
-    """Свёрнутый ряд внеконтурных точек — в отдельные квадратичные сегменты"""
+    """Collapsed series of off-curve points — into separate quadratic segments"""
     if not вне:
         return []
     сегменты = []
@@ -155,8 +155,8 @@ def command_points(команда):
 
 
 def contour_bounds(commands):
-    """Габарит контура: начало входит лениво,
-    края кривой считаются, только если управляющая точка вышла за рамку"""
+    """Contour bounds: start enters lazily,
+    curve edges are calculated only if a control point went outside the box"""
     рамка = None
     начало = None
     перо = (0.0, 0.0)
@@ -198,7 +198,7 @@ def contour_bounds(commands):
 
 
 class Contour:
-    """Контур с габаритом: `xMin, yMin, xMax, yMax`"""
+    """Contour with bounds: `xMin, yMin, xMax, yMax`"""
     __slots__ = ("commands", "rect")
 
     def __init__(self, commands, rect=None):
@@ -211,10 +211,10 @@ class Contour:
 
 
 def _closed_offcurve(текущий):
-    """Контур TrueType из одних внеконтурных точек (круглая точка, «о»)
-    приходит одним qCurveTo без начала и конца. Начало — середина между
-    последней и первой точками; без него контур начинался бы из (0, 0) и
-    поле знака мерилось бы до начала координат"""
+    """TrueType contour of only off-curve points (round point, “o”)
+    comes as a single qCurveTo without start and end. Start — midpoint between
+    last and first points; without it the contour would start from (0, 0) and
+    the glyph's sidebearing would be measured to the origin"""
     if not текущий or текущий[0][0] != "qCurveTo" or текущий[0][2] is not None or len(текущий[0][1]) < 2:
         return текущий
     вне = текущий[0][1]
@@ -223,8 +223,8 @@ def _closed_offcurve(текущий):
 
 
 def split_contours(commands):
-    """Поток вызовов пера — в контуры: по
-    closePath / endPath; хвост без закрывающей команды отбрасывается"""
+    """Stream of pen calls — into contours: by
+    closePath / endPath; tail without a closing command is discarded"""
     вышло = []
     текущий = []
     for команда in commands:
@@ -237,7 +237,7 @@ def split_contours(commands):
 
 
 def contours_rect(contours):
-    """Габарит всех контуров; пусто — None"""
+    """Bounds of all contours; empty — None"""
     if not contours:
         return None
     r = contours[0].rect
@@ -247,7 +247,7 @@ def contours_rect(contours):
 
 
 def shift_commands(commands, dx):
-    """Вызовы пера, сдвинутые по x"""
+    """Pen calls shifted by x"""
     def т(p):
         return (p[0] + dx, p[1])
     вышло = []
@@ -271,13 +271,13 @@ def shift_contours(contours, dx):
 
 
 def ot_round(v):
-    """`fontTools.misc.roundTools.otRound`: половина — вверх"""
+    """`fontTools.misc.roundTools.otRound`: half — up"""
     return int(math.floor(v + 0.5))
 
 
 def round_contours(contours, dx):
-    """Контуры, сдвинутые по x и с точками на целых — как их перерисовывает
-    `T2CharStringPen(roundTolerance=0.5)` поверх `TransformPen`"""
+    """Contours shifted by x and with points on integers — as redrawn by
+    `T2CharStringPen(roundTolerance=0.5)` over `TransformPen`"""
     def т(p):
         return (float(ot_round(p[0] + dx)), float(ot_round(p[1])))
     вышло = []
@@ -297,7 +297,7 @@ def round_contours(contours, dx):
     return вышло
 
 
-# ── ломаные: кривые по 16 шагов ──
+# ── polylines: curves by 16 steps ──
 
 def polygons(contours):
     вышло = []
@@ -357,8 +357,8 @@ def polygons(contours):
 
 
 def polygon_edges(polys):
-    """Рёбра ломаных с непустым ходом по высоте: (низ, верх, ax, ay, bx, by).
-    Ломаных нет вовсе — None: профиля у такого знака нет"""
+    """Polyline edges with non-empty vertical span: (low, high, ax, ay, bx, by).
+    No polylines at all — None: such a glyph has no profile"""
     if not polys:
         return None
     рёбра = []
@@ -374,8 +374,8 @@ def polygon_edges(polys):
 
 
 class InkProfile:
-    """Профиль чернил: на каждой строке сетки — крайние x рисунка;
-    None — на этой высоте чернил нет"""
+    """Ink profile: on each grid row — extreme x of the outline;
+    None — no ink at this height"""
     __slots__ = ("low", "step", "left", "right")
 
     def __init__(self, low, step, left, right):
@@ -390,16 +390,16 @@ class InkProfile:
 
 
 def ink_profile(edges, low, high, step):
-    """Снять профиль в полосе `[low, high]`. Тот же ответ, что построчный
-    обход всех рёбер в Swift, но обход идёт по рёбрам: строка y пересекает
-    ребро, если низ ≤ y < верх (то же условие `(a.y <= y) != (b.y <= y)`)"""
+    """Extract profile in the band `[low, high]`. Same answer as row-by-row
+    traversal of all edges in Swift, but traversal goes by edges: row y crosses
+    an edge if low ≤ y < high (same condition `(a.y <= y) != (b.y <= y)`)"""
     if not (step > 0 and high > low) or edges is None:
         return None
     строк = max(1, int(math.ceil((high - low) / step)))
     слева = [None] * строк
     справа = [None] * строк
     for низ, верх, ax, ay, bx, by in edges:
-        # первая строка, чья высота не ниже низа ребра
+        # first row whose height is not below the edge's low
         r = int(math.floor((низ - low) / step - 0.5))
         if r < 0:
             r = 0
@@ -427,16 +427,16 @@ def ink_profile(edges, low, high, step):
 
 
 def slant_of(italic_angle):
-    """Сдвиг по x на единицу высоты у курсива: тангенс наклона вправо"""
+    """Shift in x per unit of height for italic: tangent of the rightward slant"""
     if not italic_angle:
         return 0.0
     return math.tan(math.radians(-float(italic_angle)))
 
 
 def deskewed(профиль, сдвиг, y0=0.0):
-    """Профиль курсива, выпрямленный по углу наклона: строка на высоте y
-    сдвинута на −(y − y0)·сдвиг. Просвет двух знаков в одной строке не
-    меняется, меняются крайние точки и тени — как у прямого рисунка"""
+    """Italic profile, deskewed by the slant angle: a row at height y
+    is shifted by −(y − y0)·shift. The gap between two glyphs on the same row
+    does not change, the extreme points and shadows do — as in an upright outline"""
     if профиль is None or not сдвиг:
         return профиль
     слева, справа = [], []

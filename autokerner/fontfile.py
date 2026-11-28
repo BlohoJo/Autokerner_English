@@ -1,16 +1,16 @@
-"""Готовый файл шрифта: прежний кернинг и запись итога — без FontLab
-(для веб-версии и проверок).
+"""Compiled font file: old kerning and writing the result — without FontLab
+(for the web version and checks).
 
-Запись повторяет запись в FontLab (`fontlab_bridge`): рисунок знака едет
-на сдвиг целиком, ширина — новая, компонент составного едет на сдвиг
-составного минус сдвиг своей базы. Вслед за рисунком едут якоря GPOS
-(метки, лигатуры, курсив) и каретки лигатур GDEF. Кернинг ставится
-отдельным лукапом фичи kern: «заменить» — прежние лукапы kern снимаются с
-фичи, «дописать» — новый лукап встаёт рядом с ними. Прочие таблицы и
-лукапы не трогаются; таблицы, что хранят готовые ширины (hdmx, LTSH) или
-подпись (DSIG), снимаются — после правки они бы лгали.
+Writing mirrors writing in FontLab (`fontlab_bridge`): the glyph outline shifts
+as a whole, width is new, a composite's component shifts by the composite's shift
+minus its base's shift. Anchors follow the outline: GPOS
+(marks, ligatures, cursive) and GDEF ligature carets. Kerning is placed in
+a separate lookup of the kern feature: “replace” — old kern lookups are removed from
+the feature, “add” — the new lookup stands alongside them. Other tables and
+lookups are not touched; tables that store compiled widths (hdmx, LTSH) or
+a signature (DSIG) are removed — after edits they would lie.
 
-Только статичные шрифты TrueType (glyf) и CFF; вариативные — через
+Only static TrueType (glyf) and CFF fonts; variable fonts — via
 FontLab.
 """
 
@@ -27,7 +27,7 @@ from .outcome import MISSING
 
 
 class UnsupportedFont(ValueError):
-    """Файл, который веб-версия не правит: вариативный, коллекция, не шрифт"""
+    """File the web version does not edit: variable, collection, not a font"""
 
     def __init__(self, reason):
         ValueError.__init__(self, reason)
@@ -35,7 +35,7 @@ class UnsupportedFont(ValueError):
 
 
 def open_font(data):
-    """TTFont из байтов TTF, OTF, WOFF или WOFF2"""
+    """TTFont from TTF, OTF, WOFF or WOFF2 bytes"""
     try:
         шрифт = TTFont(io.BytesIO(data))
     except TTLibError as ошибка:
@@ -50,13 +50,13 @@ def open_font(data):
 
 
 def save_font(font):
-    """Байты шрифта — в том же виде, что пришёл (TTF/OTF, WOFF, WOFF2)"""
+    """Font bytes in the same format it came in (TTF/OTF, WOFF, WOFF2)"""
     буфер = io.BytesIO()
     font.save(буфер)
     return буфер.getvalue()
 
 
-# ── прежний кернинг ──
+# ── old kerning ──
 
 def _pair_subtables(gpos, теги=("kern",)):
     индексы = set()
@@ -81,8 +81,8 @@ def _xadvance(запись):
 
 
 def legacy_pairs(font):
-    """Пары старой таблицы kern (формат 0): {(левый, правый): число}. Она
-    работает, только пока в GPOS нет своего кернинга"""
+    """Pairs from the old kern table (format 0): {(left, right): number}. It
+    only works as long as GPOS has no kerning of its own"""
     пары = {}
     if "kern" in font:
         for таблица in font["kern"].kernTables:
@@ -92,11 +92,11 @@ def legacy_pairs(font):
 
 
 class FileKerning:
-    """Кернинг готового файла по правилам OpenType: лукапы фичи kern
-    складываются, внутри лукапа срабатывает первая подтаблица, накрывшая
-    пару (формат 1 — если нашлась запись второго знака, формат 2 — всегда,
-    когда первый знак в покрытии). Без GPOS — старая таблица kern. Тот же
-    вид, что у `fontlab_bridge.OldKerning`: `value`, `has`, `count`, `classes`"""
+    """Kerning of a compiled file by OpenType rules: kern feature lookups
+    add up, inside a lookup the first subtable covering a
+    pair fires (format 1 — if a second glyph entry is found, format 2 — always
+    when the first glyph is in coverage). Without GPOS — the old kern table. Same
+    format as `fontlab_bridge.OldKerning`: `value`, `has`, `count`, `classes`"""
 
     def __init__(self, font):
         self.lookups = []
@@ -154,14 +154,14 @@ class FileKerning:
         return self._find(left, right)[0]
 
     def has(self, left, right):
-        """Есть ли у пары своё число (хоть парой знаков, хоть классами)"""
+        """Does the pair have its own value (either as a glyph pair or via classes)"""
         return self._find(left, right)[1]
 
 
-# ── запись: сдвиги рисунков ──
+# ── writing: outline shifts ──
 
 def _shifts(result, w):
-    """Имя → (сдвиг рисунка, ширина) на мастере w; пробел — своей шириной"""
+    """Name → (outline shift, width) on master w; space by its width"""
     правки = {}
     for имя, по_мастерам in result.spacing.items():
         место = по_мастерам.get(w)
@@ -183,7 +183,7 @@ def _write_glyf(font, правки):
                 if not свой and not база:
                     continue
                 t = getattr(к, "transform", [[1, 0], [0, 1]])
-                # база уже уехала сама — вычесть её сдвиг (под преобразованием компонента)
+                # base already moved itself — subtract its shift (under component transform)
                 к.x = otRound(к.x + свой - t[0][0] * база)
                 к.y = otRound(к.y - t[0][1] * база)
                 задеты.add(имя)
@@ -198,11 +198,11 @@ def _write_glyf(font, правки):
             ширина, lsb = hmtx[имя]
             if имя in правки:
                 ширина = правки[имя][1]
-            # растеризатор ставит рисунок по полю hmtx (фантомные точки), а не
-            # по координатам: поле едет на тот же сдвиг, что и точки
+            # rasterizer places the outline by the hmtx sidebearing (phantom points), not
+            # by coordinates: the sidebearing shifts by the same amount as the points
             hmtx[имя] = (ширина, lsb + сдвиги.get(имя, 0) if g.numberOfContours != 0 else 0)
-    # USE_MY_METRICS: составной берёт ширину компонента — если теперь они
-    # разошлись, флаг снимается, иначе растеризатор с хинтами взял бы чужую
+    # USE_MY_METRICS: composite takes the component's width — if they now
+    # differ, the flag is removed, otherwise the rasterizer with hints would take the wrong one
     for имя in font.getGlyphOrder():
         g = glyf[имя]
         if not g.isComposite():
@@ -212,7 +212,7 @@ def _write_glyf(font, правки):
                 к.flags &= ~0x0200
 
 
-# операторы Type 2, что очищают стек и могут нести ширину первым числом
+# Type 2 operators that clear the stack and may carry width as the first number
 _HINTS = ("hstem", "hstemhm", "vstem", "vstemhm")
 _STACK_CLEARING = _HINTS + ("hintmask", "cntrmask", "rmoveto", "hmoveto", "vmoveto", "endchar")
 
@@ -222,7 +222,7 @@ def _bias(n):
 
 
 def _inline(program, локальные, общие, глубина=0):
-    """Программа знака с подставленными подпрограммами (без «return»)"""
+    """Glyph program with inlined subroutines (without “return”)"""
     if глубина > 10:
         raise ValueError("subroutines too deep")
     вышло = []
@@ -242,9 +242,9 @@ def _inline(program, локальные, общие, глубина=0):
 
 
 def _shift_program(program, dx, ширина, private):
-    """Сдвиг на dx и новая ширина прямо в программе: первая вертикальная
-    стойка и первое перемещение пера — абсолютные, остальное относительно.
-    Хинты остаются. None — если программа нестандартная (seac и т.п.)"""
+    """Shift by dx and new width directly in the program: the first vertical
+    stem and first pen move are absolute, the rest relative.
+    Hints remain. None if the program is non-standard (seac etc.)"""
     вышло, стек = [], []
     ширина_снята = False
     стойка_сдвинута = перо_сдвинуто = False
@@ -257,7 +257,7 @@ def _shift_program(program, dx, ширина, private):
             continue
         оп = т
         if оп in _STACK_CLEARING and not ширина_снята:
-            # ширина — лишнее первое число у первого оператора, чистящего стек
+            # width — extra first number at the first operator that clears the stack
             нужно = {"hmoveto": 1, "vmoveto": 1, "rmoveto": 2, "endchar": 0}.get(оп)
             if нужно is None:
                 лишнее = len(стек) % 2 == 1
@@ -311,7 +311,7 @@ def _write_cff(font, правки):
         except (ValueError, IndexError, KeyError):
             программа = None
         if программа is None:
-            # перерисовать пером: хинты знака теряются, рисунок и ширина верны
+            # redraw with pen: glyph hints are lost, outline and width are correct
             перо = T2CharStringPen(None, знаки)
             знаки[имя].draw(TransformPen(перо, (1, 0, 0, 1, dx, 0)))
             программа = перо.getCharString(private=private, globalSubrs=общие).program
@@ -327,7 +327,7 @@ def _write_cff(font, правки):
 
 
 def _shift_anchors(font, сдвиги):
-    """Якоря GPOS и каретки GDEF едут вместе с рисунком своего знака"""
+    """GPOS anchors and GDEF carets move with their glyph's outline"""
     видел = {}
 
     def сдвинуть(владелец, якорь, dx):
@@ -384,12 +384,12 @@ def _shift_anchors(font, сдвиги):
                         к.Coordinate = otRound(к.Coordinate + dx)
 
 
-# ── запись: кернинг ──
+# ── writing: kerning ──
 
 def _kern_lookup(font, plan, w, pairs=None, rejected=()):
-    """Лукап кернинга мастера w: пары знаков первой подтаблицей (они
-    перебивают классы), затем классы. `pairs` — {«л|п»: числа} вместо
-    плана (для «дописать»: только пары знаков)"""
+    """Kerning lookup for master w: glyph pairs in the first subtable (they
+    override classes), then classes. `pairs` — {“left|right”: numbers} instead of
+    plan (for “append”: glyph pairs only)"""
     from fontTools.otlLib import builder as otl
     карта = font.getReverseGlyphMap()
     имена = set(карта)
@@ -439,7 +439,7 @@ def _new_gpos(font):
     таблица = newTable("GPOS")
     таблица.table = gpos
     font["GPOS"] = таблица
-    # те же письменности, что у подстановок; иначе — по умолчанию
+    # same scripts as the substitutions; otherwise — default
     письма = []
     if "GSUB" in font and font["GSUB"].table.ScriptList:
         письма = [з.ScriptTag for з in font["GSUB"].table.ScriptList.ScriptRecord]
@@ -464,13 +464,13 @@ def _langsystems(gpos):
 
 
 def _has_gpos_kern(font):
-    """Есть ли в GPOS свой кернинг (подтаблицы пар в фиче kern)"""
+    """Does GPOS have its own kerning (pair subtables in the kern feature)"""
     return "GPOS" in font and bool(font["GPOS"].table.FeatureList) and any(_pair_subtables(font["GPOS"].table))
 
 
 def _legacy_lookup(font):
-    """Старая таблица kern — лукапом GPOS: при «дописать» свой кернинг шрифта
-    без GPOS не должен пропасть, когда кернинг переезжает в GPOS"""
+    """Old kern table — as a GPOS lookup: when “add to it” the font's own kerning
+    without GPOS should not be lost when kerning moves to GPOS"""
     from fontTools.otlLib import builder as otl
     карта = font.getReverseGlyphMap()
     пары = {(л, п): (otl.buildValue({"XAdvance": int(v)}), None)
@@ -481,10 +481,10 @@ def _legacy_lookup(font):
 
 
 def _put_kern(font, lookup, replace):
-    """Лукап — в фичу kern всех письменностей. `replace` — прежние лукапы
-    kern снимаются с фичи (остаются в списке ничьими). Старая таблица kern
-    снимается; при «дописать» её пары переносятся в GPOS, если она работала
-    (в GPOS не было своего кернинга)"""
+    """Lookup — into the kern feature of all scripts. `replace` — previous kern
+    lookups are removed from the feature (remain in the list as orphans). Old kern
+    table is removed; when “add to it” its pairs are moved to GPOS if it was
+    working (GPOS had no kerning of its own)"""
     from fontTools.ttLib.tables import otTables as ot
     лукапы = [lookup]
     if "kern" in font:
@@ -506,8 +506,8 @@ def _put_kern(font, lookup, replace):
         запись.Feature.LookupCount = len(запись.Feature.LookupListIndex)
     if записи:
         return
-    # фичи kern не было — завести и подключить ко всем языкам, держа
-    # список фич по алфавиту
+    # no kern feature — create and enable for all languages, keeping the
+    # feature list alphabetical
     запись = ot.FeatureRecord()
     запись.FeatureTag = "kern"
     запись.Feature = ot.Feature()
@@ -528,10 +528,10 @@ def _put_kern(font, lookup, replace):
 
 
 def apply(font, result, w=0, mode=None, pairs=None, rejected=()):
-    """Итог расчёта — в шрифт (на месте). `mode` — как пишется кернинг
-    (`outcome.WHOLE` или `outcome.MISSING`), `pairs` — пары знаков для
-    `MISSING` (`outcome.pair_writes`); `rejected` — пары «л|п», снятые
-    пользователем. Ответ — сколько знаков с новыми полями"""
+    """Calculation result — into the font (in place). `mode` — how kerning is written
+    (`outcome.WHOLE` or `outcome.MISSING`), `pairs` — glyph pairs for
+    `MISSING` (`outcome.pair_writes`); `rejected` — “l|r” pairs removed by
+    the user. Returns — how many glyphs with new sidebearings"""
     правки = _shifts(result, w)
     if result.space and w in result.space:
         cmap = font.getBestCmap() or {}
@@ -560,7 +560,7 @@ def apply(font, result, w=0, mode=None, pairs=None, rejected=()):
 
 
 def _put_kern_empty(font):
-    """Заменить кернинг пустым: снять прежние лукапы kern с фичи"""
+    """Replace kerning with empty: remove previous kern lookups from the feature"""
     if "kern" in font:
         del font["kern"]
     if "GPOS" not in font or not font["GPOS"].table.FeatureList:
@@ -571,12 +571,12 @@ def _put_kern_empty(font):
             запись.Feature.LookupCount = 0
 
 
-# ── сверка записанного ──
+# ── checking what was written ──
 
 def check(source, result, data, kern_after, w=0, names=None):
-    """Записанный файл против расчёта: ширины, сдвиги рисунков и кернинг
-    каждой пары `names` (по умолчанию — знаков с кодом). Ответ — список
-    расхождений [(вид, что, есть, надо)]"""
+    """Written file against the calculation: widths, outline shifts and kerning
+    of each pair in `names` (by default — glyphs with a code). Returns — list
+    of discrepancies [(kind, what, is, should_be)]"""
     from . import otf
     from .geometry import contours_rect
     шрифт = TTFont(io.BytesIO(data))

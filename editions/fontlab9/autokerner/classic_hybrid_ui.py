@@ -18,42 +18,42 @@ from .report import CONTROL_PAIRS
 
 
 _TEXT = {
-    'engines': ('Движки FontLab 9', 'FontLab 9 engines', 'FontLab-9-Engines'),
-    'spacing': ('Апроши', 'Spacing', 'Zurichtung'),
-    'kerning': ('Кернинг', 'Kerning', 'Kerning'),
-    'compare': ('Сравнить предложения', 'Compare proposals', 'Vorschläge vergleichen'),
-    'comparison': ('Сравнение движков', 'Engine comparison', 'Engine-Vergleich'),
-    'candidate': ('Показать кандидата', 'Review candidate', 'Kandidat prüfen'),
-    'columns': ('Движки / Изменённых знаков / Предложения контрольных пар', 'Engines / Changed glyphs / Proposed control pairs', 'Engines / Geänderte Zeichen / Vorgeschlagene Kontrollpaare'),
-    'engine_note': ('Autokerner сохраняет исходный расчёт Classic. Нативные апроши используют настройки FontLab; связанный режим переносит числа, не постоянные связи.',
+    'engines': ('FontLab 9 engines', 'FontLab 9 engines', 'FontLab-9-Engines'),
+    'spacing': ('Spacing', 'Spacing', 'Zurichtung'),
+    'kerning': ('Kerning', 'Kerning', 'Kerning'),
+    'compare': ('Compare proposals', 'Compare proposals', 'Vorschläge vergleichen'),
+    'comparison': ('Engine comparison', 'Engine comparison', 'Engine-Vergleich'),
+    'candidate': ('Show candidate', 'Review candidate', 'Kandidat prüfen'),
+    'columns': ('Engines / Changed glyphs / Control pair proposals', 'Engines / Changed glyphs / Proposed control pairs', 'Engines / Geänderte Zeichen / Vorgeschlagene Kontrollpaare'),
+    'engine_note': ('Autokerner preserves the original Classic calculation. Native spacing uses FontLab settings; linked mode transfers values, not permanent links.',
                     'Autokerner keeps the Classic calculation. Native spacing uses FontLab preferences; linked mode transfers numbers, not persistent links.',
                     'Autokerner behält die Classic-Berechnung. Native Zurichtung nutzt FontLab-Einstellungen; der verknüpfte Modus überträgt Zahlen, keine dauerhaften Verknüpfungen.'),
-    'compare_note': ('Один и тот же вход. Числа — предложения, не рейтинг качества. Выберите движки и снова нажмите «Посчитать» для полного просмотра.',
+    'compare_note': ('Same input. Numbers are proposals, not quality ratings. Select engines and press Calculate again for a full review.',
                      'The same input. Values are proposals, not quality scores. Review a candidate to use the full Classic preview and edits.',
                      'Derselbe Eingang. Werte sind Vorschläge, keine Qualitätsnoten. Einen Kandidaten für Classic-Vorschau und Änderungen auswählen.'),
-    'text_note': ('Авторская текстовая kern сохраняется. В режиме «Дописать» покрытые пары не предлагаются к изменению. Строка и числовая статистика не воспроизводят текстовую kern — включая простые пары, контекстные правила и подстановки.',
+    'text_note': ('Custom feature kern is preserved. In Add mode, covered pairs are not proposed for changes. The preview and numeric stats do not reflect feature kern — including simple pairs, contextual rules, and substitutions.',
                   'Authored text kern is preserved. In Add mode, covered pairs are not proposed for change. The preview and numeric statistics do not shape text kern, including simple pairs, contextual rules or substitutions.',
                   'Vorhandener kern-Featuretext bleibt erhalten. Im Hinzufügen-Modus werden abgedeckte Paare nicht zur Änderung vorgeschlagen. Vorschau und Zahlen bilden den kern-Featuretext nicht ab, auch keine einfachen Paare, Kontextregeln oder Ersetzungen.'),
-    'preserved_pair': ('сохранено, без шейпинга', 'preserved, unshaped', 'erhalten, ohne Shaping'),
-    'merge_required': ('Для текстовой kern выберите «Дописать к своему». Замена авторского кода этим маршрутом не выполняется.',
+    'preserved_pair': ('preserved, no shaping', 'preserved, unshaped', 'erhalten, ohne Shaping'),
+    'merge_required': ('For feature kern, choose Add to it. Replacing custom code via this route is not performed.',
                        'For text kern, choose Add to it. This route does not replace authored feature code.',
                        'Für kern-Featuretext bitte Hinzufügen wählen. Dieser Weg ersetzt keinen vorhandenen Featurecode.'),
-    'text_applied': ('Апроши применены; текстовая kern дополнена и проверена. Авторский код сохранён.',
+    'text_applied': ('Spacing applied; feature kern supplemented and checked. Custom code preserved.',
                      'Spacing applied; text kern appended and verified. Authored code preserved.',
                      'Zurichtung angewendet; kern-Featuretext ergänzt und geprüft. Vorhandener Code bleibt erhalten.'),
-    'mm_plan': ('Апроши применены; план экспорта текстовой kern подготовлен. Kern исходника не изменена.',
+    'mm_plan': ('Spacing applied; feature kern export plan prepared. Source kern unchanged.',
                 'Spacing applied; text kerning export plan prepared; source kern unchanged.',
                 'Zurichtung angewendet; Exportplan für kern-Featuretext vorbereitet; Quell-Kerning unverändert.'),
-    'vf': ('Экспорт VF с текстовой kern…', 'Export VF with text kern…', 'VF mit kern-Featuretext exportieren…'),
-    'tt': ('Экспорт TT-мастеров…', 'Export TT masters…', 'TT-Master exportieren…'),
-    'export_stale': ('Настройки изменены. Пересчитайте и подготовьте план заново.',
+    'vf': ('Exporting VF with feature kern…', 'Export VF with text kern…', 'VF mit kern-Featuretext exportieren…'),
+    'tt': ('Exporting TT masters…', 'Export TT masters…', 'TT-Master exportieren…'),
+    'export_stale': ('Settings changed. Recalculate and prepare the plan again.',
                      'Settings changed. Calculate and prepare the plan again.',
                      'Einstellungen geändert. Bitte erneut berechnen und den Plan vorbereiten.'),
-    'export_done': ('Экспорт сохранён: ', 'Export saved: ', 'Export gespeichert: '),
-    'exporting': ('Экспортирую последовательно…', 'Exporting sequentially…', 'Exportiere nacheinander…'),
-    'busy': ('Дождитесь завершения расчёта или нажмите «Стоп».', 'Wait for calculation or press Stop.', 'Berechnung abwarten oder Stopp drücken.'),
-    'unavailable': ('Нет готового сравнения. Нажмите «Сравнить предложения».', 'No comparison yet. Press Compare proposals.', 'Noch kein Vergleich. Vorschläge vergleichen drücken.'),
-    'invalid': ('Исходник или настройки изменились. Сравните заново.', 'Source or settings changed. Compare again.', 'Quelle oder Einstellungen geändert. Erneut vergleichen.'),
+    'export_done': ('Export saved: ', 'Export saved: ', 'Export gespeichert: '),
+    'exporting': ('Exporting sequentially…', 'Exporting sequentially…', 'Exportiere nacheinander…'),
+    'busy': ('Wait for the calculation to finish or press Stop.', 'Wait for calculation or press Stop.', 'Berechnung abwarten oder Stopp drücken.'),
+    'unavailable': ('No comparison ready. Press Compare proposals.', 'No comparison yet. Press Compare proposals.', 'Noch kein Vergleich. Vorschläge vergleichen drücken.'),
+    'invalid': ('Source or settings changed. Compare again.', 'Source or settings changed. Compare again.', 'Quelle oder Einstellungen geändert. Erneut vergleichen.'),
 }
 
 
@@ -67,13 +67,13 @@ def native_progress(text):
     translated = classic._tr(text)
     if classic.LANG == 0 or translated != original:
         return translated
-    match = re.fullmatch(r'кернинг: (.+), пар (\d+) из (\d+)', original)
+    match = re.fullmatch(r'kerning: (.+), pairs (\d+) of (\d+)', original)
     if match:
         label, done, total = match.groups()
         return ('kerning: %s, pairs %s of %s' if classic.LANG == 1
                 else 'Kerning: %s, Paare %s von %s') % (label, done, total)
-    for prefix, english, german in (('апроши: ', 'spacing: ', 'Zurichtung: '),
-                                     ('кернинг: ', 'kerning: ', 'Kerning: ')):
+    for prefix, english, german in (('spacing: ', 'spacing: ', 'Zurichtung: '),
+                                     ('kerning: ', 'kerning: ', 'Kerning: ')):
         if original.startswith(prefix):
             return (english if classic.LANG == 1 else german) + original[len(prefix):]
     return translated

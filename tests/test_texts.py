@@ -1,5 +1,5 @@
-"""Тексты окна: немецкий словарь полон и подставляет те же числа, что
-русский и английский"""
+"""Window texts: the German dictionary is complete and uses the same numbers as
+Russian and English"""
 
 import os
 import re
@@ -41,10 +41,10 @@ class GermanTextTest(unittest.TestCase):
             self.assertEqual(ui.t("apply"), "Anwenden")
             self.assertEqual(ui.preset_title("light"), ui._PRESET_DE["light"][0])
             self.assertTrue(ui.support_url().endswith("?lang=en"))
-            self.assertEqual(ui._tr("апроши: мастер 1 из 2"), "Zurichtung: Master 1 von 2")
+            self.assertEqual(ui._tr("spacing: master 1 of 2"), "Zurichtung: Master 1 von 2")
             self.assertEqual(ui._n(12000), "12\xa0000")
             ui.LANG = 0
-            self.assertEqual(ui.t("apply"), "Применить")
+            self.assertEqual(ui.t("apply"), "Apply")
             self.assertFalse(ui.support_url().endswith("?lang=en"))
             ui.LANG = 1
             self.assertEqual(ui.t("apply"), "Apply")

@@ -1,4 +1,4 @@
-"""Настройки окна: правило по умолчанию не меняется, остальное делает своё"""
+"""Window settings: the default rule doesn't change, the rest does its thing"""
 
 import os
 import sys
@@ -18,16 +18,16 @@ def мастера():
 
 class OptionsTest(unittest.TestCase):
     def test_classic_options_equal_plain_run(self):
-        # исходное правило без поправок окна — итог расчёта без настроек
+        # the original rule without the window's corrections — the result of calculation without settings
         self.assertEqual(auto.run(мастера()).to_json(), auto.run(мастера(), options=Options.classic()).to_json())
         self.assertTrue(Options().is_default_rule())
 
     def test_json_roundtrip_tolerates_unknown(self):
         o = preset("display")
         o.kern_mode = MERGE
-        o2 = Options.from_json(o.to_json().replace("{", '{"чужое": 1, ', 1))
+        o2 = Options.from_json(o.to_json().replace("{", '{"other": 1, ', 1))
         self.assertEqual(o2.to_dict(), o.to_dict())
-        self.assertEqual(Options.from_json("не json").to_dict(), Options().to_dict())
+        self.assertEqual(Options.from_json("not json").to_dict(), Options().to_dict())
 
     def test_what_to_calculate(self):
         r = auto.run(мастера(), options=Options(spacing=False, space=False))
@@ -54,7 +54,7 @@ class OptionsTest(unittest.TestCase):
 
 
 class CorrectionsTest(unittest.TestCase):
-    """Поправки окна к исходному правилу"""
+    """Window corrections to the source rule"""
 
     def test_wide_space_goes_to_edge_and_stays(self):
         m = [мастер(пробел=900, weight=300.0), мастер(пробел=900, weight=700.0)]
@@ -62,16 +62,16 @@ class CorrectionsTest(unittest.TestCase):
         мягкое = auto.run(m, options=Options(kerning=False)).space[0]
         self.assertGreater(мягкое, исходное)
         self.assertLess(мягкое, 900)
-        # повторный расчёт по уже поправленному пробелу его не трогает
+        # recalculating with an already corrected space leaves it unchanged
         m2 = [мастер(пробел=мягкое, weight=300.0), мастер(пробел=мягкое, weight=700.0)]
         self.assertEqual(auto.run(m2, options=Options(kerning=False)).space, {})
 
     def test_wide_space_to_target_as_in_rule(self):
-        """Выбор в окне «сузить до нормы» — пробел как в исходном правиле; набор возвращает умолчание"""
+        """Choosing “narrow to the target” in the window — space as in the original rule; the preset returns the default"""
         m = [мастер(пробел=900, weight=300.0), мастер(пробел=900, weight=700.0)]
         до_нормы = Options(kerning=False, space_edge=False)
         self.assertEqual(auto.run(m, options=до_нормы).space, auto.run(m, kern=False).space)
-        # с разрядкой плотнее строчные уже — и цель пробела меньше, от их новых ширин
+        # with tighter spacing the lowercase is narrower — and the space target is smaller, from their new widths
         плотно = auto.run(m, options=Options(kerning=False, space_edge=False, looseness=-10)).space[0]
         self.assertLess(плотно, auto.run(m, kern=False).space[0])
         self.assertFalse(Options.from_dict(до_нормы.to_dict()).space_edge)
@@ -116,7 +116,7 @@ class KernValuesTest(unittest.TestCase):
             Glyph("acutecomb.case", [], 0, [прямоугольник(-180, 760, -60, 880)]),
             Glyph("degree", [0xB0], 300, [прямоугольник(60, 500, 240, 700)]),
         ]
-        m = Master(1000, знаки, x_height=500, cap_height=700, label="с метками")
+        m = Master(1000, знаки, x_height=500, cap_height=700, label="with marks")
         вне = kerning.nontext_glyphs(m)
         self.assertEqual(вне, {"underscore", "caron", "acutecomb", "acutecomb.case"})
         с = kerning.matrix_names(m, Options().kern_law())
@@ -154,7 +154,7 @@ if __name__ == "__main__":
 
 
 class OpticalSpacingTest(unittest.TestCase):
-    """Мягкий замер белого у края (`white_soft`, задачи #1, #2)"""
+    """Soft white measurement at the edge (`white_soft`, tasks #1, #2)"""
 
     def белое(self, контуры, ширина):
         from autokerner.geometry import ink_profile
@@ -206,12 +206,12 @@ class OpticalSpacingTest(unittest.TestCase):
         from autokerner.spacing import heights
         from tests.synthetic import прямоугольник
         m = мастер()
-        # «x» с росчерками вверх и вниз: габарит больше роста строчных
+        # «x» with ascenders and descenders: bounding box larger than x-height
         знаки = [g for g in m.glyphs if g.name != "x"] + [
             Glyph("x", [0x78], 480, [прямоугольник(30, -150, 450, 700)]),
             Glyph("z", [0x7A], 480, [прямоугольник(30, 0, 450, 500)]),
             Glyph("v", [0x76], 480, [прямоугольник(30, 0, 450, 500)])]
-        m = Master(1000, знаки, x_height=500, cap_height=700, label="росчерки")
+        m = Master(1000, знаки, x_height=500, cap_height=700, label="swashes")
         self.assertEqual(heights(m)[2], 850)
         self.assertEqual(heights(m, True)[2], 500)
         self.assertFalse(Options.classic().spacing_rule().robust_heights)
@@ -226,12 +226,12 @@ class OpticalSpacingTest(unittest.TestCase):
         засечки = Glyph("H", [0x48], 640, [прямоугольник(160, 0, 240, 700), прямоугольник(60, 0, 340, 30),
                                             прямоугольник(400, 0, 480, 700)])
         m = Master(1000, [g for g in m.glyphs if g.name not in ("n", "H")] + [дуга, засечки], x_height=500,
-                   cap_height=700, label="выступы")
+                   cap_height=700, label="overshoots")
         rule = SpacingRule(soft=True)
         i = m.glyph(0x6E)
-        # выступ на 70 % высоты дальше засечки — краем считается он
+        # overshoot 70% of the height past the serif — it counts as the edge
         self.assertEqual(_protruding_sides(m, i, stem_sides(m, i, 250), 500, rule)[0], 20)
-        # длинная засечка у базовой линии — штамб остаётся краем
+        # long serif at the baseline — the stem remains the edge
         i = m.glyph(0x48)
         поля = stem_sides(m, i, 350)
         self.assertEqual(_protruding_sides(m, i, поля, 700, rule), поля)
@@ -242,7 +242,7 @@ class OpticalSpacingTest(unittest.TestCase):
 
 
 class ItalicTest(unittest.TestCase):
-    """Курсив вдоль наклона (`deskewed`) и рукописное строение (`cursive_of`)"""
+    """Italic along the slant (`deskewed`) and cursive structure (`cursive_of`)"""
 
     def test_slanted_stem_is_straight_after_deskew(self):
         import math
@@ -261,7 +261,7 @@ class ItalicTest(unittest.TestCase):
     def знак_со_входом(self, имя, код, засечка_внизу=False):
         from autokerner.model import Glyph
         from tests.synthetic import прямоугольник
-        # штамб и вход-крючок вверху слева, на 110 дальше штамба
+        # stem and entry hook at top left, 110 beyond the stem
         контуры = [прямоугольник(150, 0, 230, 500), прямоугольник(40, 380, 150, 420),
                    прямоугольник(370, 0, 450, 500)]
         if засечка_внизу:
@@ -274,12 +274,12 @@ class ItalicTest(unittest.TestCase):
         буквы = {ord(ch): ch for ch in "nmuirp"}
         свои = [g for g in m.glyphs if not set(g.codes) & set(буквы)]
         return Master(1000, свои + [self.знак_со_входом(ch, к, засечка_внизу) for к, ch in буквы.items()],
-                      x_height=500, cap_height=700, label="вход")
+                      x_height=500, cap_height=700, label="input")
 
     def test_cursive_structure(self):
         from autokerner.spacing import cursive_of
         self.assertTrue(cursive_of(self.мастер(), 500, 1000 / 256))
-        # выступ и вверху, и внизу — засечки прямого шрифта
+        # overshoot both top and bottom — serifs of an upright font
         self.assertFalse(cursive_of(self.мастер(засечка_внизу=True), 500, 1000 / 256))
         self.assertFalse(cursive_of(мастер(), 500, 1000 / 256))
 
@@ -305,7 +305,7 @@ class ItalicTest(unittest.TestCase):
 
 
 class LowerOverhangTest(unittest.TestCase):
-    """Хвостик строчной над строчной кармана не образует (задача #3)"""
+    """A lowercase tail over lowercase does not form a pocket (issue #3)"""
 
     def мастер_с_f(self):
         from autokerner.model import Glyph, Master
@@ -314,10 +314,10 @@ class LowerOverhangTest(unittest.TestCase):
         f = Glyph("f", [0x66], 380, [прямоугольник(60, 0, 140, 760), прямоугольник(60, 700, 360, 760),
                                       прямоугольник(20, 440, 170, 500)])
         f_alt = Glyph("f.ss01", [], 380, list(f.contours))
-        # «д» с завитком влево высоко над соседкой
+        # «д» with a curl to the left high above its neighbor
         d = Glyph("d", [0x64], 480, [прямоугольник(60, 0, 420, 500), прямоугольник(-200, 760, 300, 820),
                                       прямоугольник(260, 500, 320, 820)])
-        return Master(1000, list(m.glyphs) + [f, f_alt, d], x_height=500, cap_height=700, label="с f")
+        return Master(1000, list(m.glyphs) + [f, f_alt, d], x_height=500, cap_height=700, label="with f")
 
     def значение(self, m, law, a, b):
         мат = kerning.make_matrix(m, law)
@@ -329,13 +329,13 @@ class LowerOverhangTest(unittest.TestCase):
         self.assertLess(self.значение(m, Options.classic().kern_law(), "f", "o"), 0)
         self.assertEqual(self.значение(m, Options().kern_law(), "f", "o"), 0)
         self.assertEqual(self.значение(m, Options().kern_law(), "f.ss01", "o"), 0)
-        # прописная над строчной — как прежде
+        # capital over lowercase — as before
         self.assertEqual(self.значение(m, Options().kern_law(), "T", "o"),
                          self.значение(m, Options.classic().kern_law(), "T", "o"))
 
     def test_letters_collide_above_the_line_without_push(self):
         m = self.мастер_с_f()
-        # завитки двух «d» сходятся выше строки: исходное правило раздвигает, поправка — нет
+        # the tails of two d's meet above the baseline: the base rule spaces them apart, the correction doesn't
         self.assertGreater(self.значение(m, Options.classic().kern_law(), "d", "d"), 0)
         self.assertEqual(self.значение(m, Options().kern_law(), "d", "d"), 0)
 
@@ -374,7 +374,7 @@ class LowerOverhangTest(unittest.TestCase):
 
 
 def с_цифрами(жир=80, широкие=True):
-    """Синтетика с десятью цифрами: разной ширины (пропорциональные) или одной"""
+    """Synthetic with ten figures: varying widths (proportional) or uniform"""
     from autokerner.model import Glyph, Master
     from tests.synthetic import прямоугольник
     м = мастер(жир=жир)
@@ -383,19 +383,19 @@ def с_цифрами(жир=80, широкие=True):
         ширина = (420 + 30 * к) if широкие else 560
         x0 = 60 + 4 * к
         if к == 7:
-            # «7» с перекладиной поверху: карман снизу, пары с ней кернятся
+            # "7" with a crossbar at the top: pocket below, pairs with it are kerned
             контуры = [прямоугольник(x0, 620, ширина - 60, 700),
                        прямоугольник((x0 + ширина - 60) / 2 - 40, 0, (x0 + ширина - 60) / 2 + 40, 700)]
         else:
-            # «4» ниже остальных: уходит под перекладину «7»
+            # "4" is lower than the rest: goes under the crossbar of "7"
             контуры = [прямоугольник(x0, 0, ширина - 60, 500 if к == 4 else 700)]
         знаки.append(Glyph("d%d" % к, [0x30 + к], ширина, контуры))
     знаки.append(Glyph("hyphen", [0x2D], 330, [прямоугольник(40, 230, 290, 300)]))
-    return Master(1000, знаки, x_height=500, cap_height=700, label="цифры", weight=400.0)
+    return Master(1000, знаки, x_height=500, cap_height=700, label="figures", weight=400.0)
 
 
 class DensityTest(unittest.TestCase):
-    """Разрядка −10 %: разом у всех знаков группы, без порога; по умолчанию плотность своя"""
+    """Looseness −10%: all glyphs in the group at once, no threshold; by default each keeps its own density"""
 
     def test_every_letter_moves_alike(self):
         m = [мастер(жир=80)]
@@ -404,11 +404,11 @@ class DensityTest(unittest.TestCase):
         сдвиги = set()
         for имя in ("n", "u", "o", "x"):
             а, б = ровно.item(имя), плотно.item(имя)
-            # выравнивание то же, что без плотности (только за порогом)
+            # alignment same as without density (only beyond threshold)
             правка = (а.delta_left, а.delta_right) if а.shift >= ровно.threshold_units else (0, 0)
             сдвиги.add((б.delta_left - правка[0], б.delta_right - правка[1]))
             self.assertTrue(б.applied(плотно.threshold_units))
-        # сдвиг плотности один на группу: −10 % белого на строку
+        # density shift one per group: −10% white per line
         self.assertEqual(len(сдвиги), 1)
         dl, dr = сдвиги.pop()
         self.assertLess(dl, 0)
@@ -421,7 +421,7 @@ class DensityTest(unittest.TestCase):
         self.assertAlmostEqual(Options(spacing_density=-10, looseness=10).total_looseness(), -0.01)
 
     def test_default_keeps_font_colour(self):
-        """По умолчанию поля строчных — как у исходного правила (без общего сдвига плотности)"""
+        """By default, lowercase sidebearings are as in the source rule (no overall density shift)"""
         m = [мастер(жир=80)]
         окно = auto.run(m, options=Options(kerning=False)).plans[0]
         правило = auto.run(m, kern=False).plans[0]
@@ -465,35 +465,35 @@ class EnclosureTest(unittest.TestCase):
 
         def ломаная(*точки):
             return Contour([("moveTo", точки[0])] + [("lineTo", p) for p in точки[1:]] + [("closePath",)])
-        # «k» с развилкой справа: плечо вверху, нога внизу, середина пуста
+        # k with a fork on the right: arm at top, leg at bottom, middle empty
         k = Glyph("k", [0x6B], 520, [ломаная((40, 0), (120, 0), (120, 700), (40, 700)),
                                      ломаная((120, 230), (480, 500), (400, 500), (120, 290)),
                                      ломаная((120, 210), (400, 0), (480, 0), (120, 270))])
         дефис = Glyph("hyphen", [0x2D], 330, [ломаная((40, 230), (290, 230), (290, 300), (40, 300))])
-        м = Master(1000, [k, дефис], x_height=500, cap_height=700, label="охват", weight=400.0)
+        м = Master(1000, [k, дефис], x_height=500, cap_height=700, label="coverage", weight=400.0)
         закон = Options().kern_law()
         grid = Grid(1000)
         ф = [make_shape(g.edges, g.advance, grid, 500, закон) for g in м.glyphs]
-        значения = [0, -200, 0, 0]       # k|hyphen задвинут глубоко в развилку
+        значения = [0, -200, 0, 0]       # k|hyphen pushed deep into the fork
         запасы = [32767] * 4
         stop_enclosure(значения, запасы, 2, ф, _row(grid, 0), _row(grid, 700), 1000, 10)
         self.assertGreater(значения[1], -200)
         self.assertLessEqual(значения[1], 0)
-        # граница точная: ещё на 1 % плотнее — и дефис был бы зажат
+        # exact threshold: 1% denser and the hyphen would be squeezed
         self.assertLess(значения[1], 0)
 
 
 class PerSideTest(unittest.TestCase):
     def test_only_the_side_that_stands_out_moves(self):
-        """Выбилась одна сторона — правится она, вторая стоит, как у дизайнера"""
+        """One side is off — it's changed, the other stays as the designer set it"""
         from autokerner.model import Glyph, Master
         from tests.synthetic import прямоугольник
         м = мастер(жир=80)
-        # левое поле n на 60 шире, правое как было: правило двигает правое на 10
+        # n left sidebearing 60 wider, right unchanged: the rule moves the right by 10
         n = Glyph("n", [0x6E], 560, [прямоугольник(110, 0, 190, 500), прямоугольник(430, 0, 510, 500),
                                      прямоугольник(110, 420, 510, 500)])
         м2 = Master(1000, [g if g.name != "n" else n for g in м.glyphs], x_height=500, cap_height=700,
-                    label="n сдвинута", weight=400.0)
+                    label="n is shifted", weight=400.0)
         по_сторонам = auto.run([м2], options=Options(kerning=False, spacing_density=0,
                                                       spacing_per_side=True)).plans[0].item("n")
         целиком = auto.run([м2], options=Options(kerning=False, spacing_density=0,
@@ -506,7 +506,7 @@ class PerSideTest(unittest.TestCase):
 
 class BelowCutTest(unittest.TestCase):
     def test_hook_under_neighbour_makes_no_pocket(self):
-        """Крючок «j», ушедший далеко влево под соседа, кармана не образует"""
+        """The hook of j extending far left under its neighbor does not form a pocket"""
         from autokerner.geometry import Contour
         from autokerner.kerning import make_matrix
         from autokerner.model import Glyph, Master
@@ -516,7 +516,7 @@ class BelowCutTest(unittest.TestCase):
             return Contour([("moveTo", точки[0])] + [("lineTo", p) for p in точки[1:]] + [("closePath",)])
         n = Glyph("n", [0x6E], 500, [прямоугольник(50, 0, 130, 500), прямоугольник(370, 0, 450, 500),
                                      прямоугольник(50, 420, 450, 500)])
-        # j: штамб и крючок под строкой, уходящий влево на 160 за штамб
+        # j: stem and hook below the baseline, extending 160 to the left of the stem
         j = Glyph("j", [0x6A], 230, [прямоугольник(100, -150, 180, 500), прямоугольник(-60, -230, 180, -150)])
         м = Master(1000, [n, j], x_height=500, cap_height=700, label="nj", weight=400.0)
         for cut, есть in ((False, True), (True, False)):
@@ -526,7 +526,7 @@ class BelowCutTest(unittest.TestCase):
 
 
 def без_расстановки(поле=0, жир=80):
-    """Синтетика без своей расстановки: у всех знаков поля `поле`, букв больше десяти; `жир` — штамб"""
+    """Synthetic with no spacing: all glyphs have sidebearing `side`, more than ten letters; `bold` — stem"""
     from autokerner.geometry import contours_rect, shift_contours
     from autokerner.model import Glyph, Master
     м = мастер(жир=жир)
@@ -539,16 +539,16 @@ def без_расстановки(поле=0, жир=80):
         контуры = shift_contours(g.contours, поле - рамка[0])
         знаки.append(Glyph(g.name, list(g.codes), int(рамка[2] - рамка[0]) + 2 * поле, контуры))
         буквы[g.name] = знаки[-1]
-    # ещё буквы, чтобы проверка видела шрифт целиком: копии H, O, n
+    # more letters so the check sees the whole font: copies of H, O, n
     for имя, код, образец in (("A", 0x41, "H"), ("B", 0x42, "H"), ("C", 0x43, "O"), ("D", 0x44, "O"),
                               ("E", 0x45, "H"), ("h", 0x68, "n"), ("m", 0x6D, "n"), ("a", 0x61, "o")):
         о = буквы[образец]
         знаки.append(Glyph(имя, [код], о.advance, о.contours))
-    return Master(1000, знаки, x_height=500, cap_height=700, label="без расстановки", weight=400.0)
+    return Master(1000, знаки, x_height=500, cap_height=700, label="no spacing", weight=400.0)
 
 
 def с_полями(м, поля):
-    """Копия мастера, где у знаков `поля` (имя → (левое, правое)) поля поставлены вручную"""
+    """A copy of the master where glyphs' `sidebearings` (name → (left, right)) are set by hand"""
     from autokerner.geometry import contours_rect, shift_contours
     from autokerner.model import Glyph, Master
     знаки = []
@@ -562,12 +562,12 @@ def с_полями(м, поля):
 
 
 class FromZeroTest(unittest.TestCase):
-    """Расстановка с нуля: шрифт без своих полей"""
+    """Spacing from scratch: a font with no sidebearings"""
 
     def test_detects_unspaced_only(self):
         from autokerner import zero
         self.assertTrue(zero.unspaced(без_расстановки(0)))
-        self.assertTrue(zero.unspaced(без_расстановки(50)))      # одинаковые поля, как у редактора
+        self.assertTrue(zero.unspaced(без_расстановки(50)))      # same sidebearings as in the editor
         self.assertFalse(zero.unspaced(мастер()))
 
     def test_spaces_from_zero(self):
@@ -581,7 +581,7 @@ class FromZeroTest(unittest.TestCase):
             self.assertGreater(з.target_rsb, 0, имя)
 
     def test_side_h_by_hand(self):
-        """H — прямоугольники без засечек: среднее белое у стороны и есть поле"""
+        """H — rectangles without serifs: the mean white at the side is the sidebearing"""
         план = auto.run([без_расстановки(0)], options=Options(kerning=False, spacing_side_h=120)).plans[0]
         з = план.item("H")
         self.assertEqual((з.target_lsb, з.target_rsb), (120, 120))
@@ -596,15 +596,15 @@ class FromZeroTest(unittest.TestCase):
         self.assertTrue(all(10 < v < 300 for v in угадано.values()), угадано)
 
     def test_hand_spaced_letters_lead(self):
-        """n и o расставлены на глаз: плотность — их среднее белое, по ней встают все строчные (и сами
-        образцы), прописные — с той же поправкой к угадыванию"""
+        """n and o spaced by eye: the density is their average white, all lowercase glyphs follow it (including
+        the samples themselves), capitals follow with the same correction to the guess"""
         м = с_полями(без_расстановки(0), {"n": (70, 70), "o": (60, 60)})
         план = auto.run([м], options=Options(kerning=False)).plans[0]
         self.assertTrue(план.from_zero)
         self.assertEqual((план.side_source, план.side_letters), ("hand", ("n", "o")))
         n = план.item("n")
         self.assertTrue(60 <= n.target_lsb <= 90, n.target_lsb)
-        # h и m — копии n: встают так же, как n
+        # h and m are copies of n: spaced the same as n
         for имя in ("h", "m"):
             з = план.item(имя)
             self.assertEqual((з.target_lsb, з.target_rsb), (n.target_lsb, n.target_rsb), имя)
@@ -620,12 +620,12 @@ class FromZeroTest(unittest.TestCase):
         self.assertEqual((план.item("H").target_lsb, план.item("H").target_rsb), (120, 120))
 
     def веса(self):
-        """три веса без своих полей: светлый, средний, жирный"""
+        """three weights with no sidebearings: light, regular, bold"""
         return [без_расстановки(0, жир=ж) for ж in (40, 80, 140)]
 
     def test_samples_lead_all_masters(self):
-        """n и o расставлены только в среднем весе: он держит их плотность, остальные берут ту же
-        поправку к своей угаданной — порядок весов не ломается, средний не выбивается из ряда"""
+        """n and o are spaced only in the medium weight: it keeps their density, the rest take the same
+        correction to their guessed value — the weight order is preserved, the medium doesn't stand out"""
         веса = self.веса()
         веса[1] = с_полями(веса[1], {"n": (95, 95), "o": (85, 85)})
         планы = auto.run(веса, options=Options(kerning=False)).plans
@@ -640,8 +640,8 @@ class FromZeroTest(unittest.TestCase):
         self.assertGreater(планы[1].side_h, планы[2].side_h)
 
     def test_number_sets_middle_weight(self):
-        """число из окна задаёт средний по толщине штамба мастер, остальные — с той же поправкой
-        (раньше всем весам ставилось одно поле H)"""
+        """the number from the window sets the medium-weight master, the others follow with the same correction
+        (previously all weights got the same H sidebearing)"""
         планы = auto.run(self.веса(), options=Options(kerning=False, spacing_side_h=120)).plans
         self.assertEqual([п.side_source for п in планы], ["carried", "set", "carried"])
         self.assertEqual((планы[1].item("H").target_lsb, планы[1].item("H").target_rsb), (120, 120))
@@ -649,12 +649,12 @@ class FromZeroTest(unittest.TestCase):
         self.assertLess(планы[2].side_h, 120)
 
     def test_one_master_unchanged(self):
-        """у одного мастера переносить некуда: как раньше"""
+        """one master has nowhere to transfer: as before"""
         м = с_полями(без_расстановки(0), {"n": (70, 70), "o": (60, 60)})
         self.assertEqual(auto.run([м], options=Options(kerning=False)).plans[0].side_source, "hand")
 
     def test_stray_letter_is_no_sample(self):
-        """поле у x (не из букв-образцов) — не образец: плотность угадывается"""
+        """x sidebearing (not from reference letters) — not a reference: density is guessed"""
         from autokerner import zero
         м = с_полями(без_расстановки(0), {"x": (80, 80)})
         self.assertEqual(zero.hand_spaced(м), {})
@@ -662,8 +662,8 @@ class FromZeroTest(unittest.TestCase):
         self.assertEqual((план.side_source, план.side_letters), ("guess", ()))
 
     def test_symbols_from_zero(self):
-        """с нуля символы встают по нормам (+ — своя, ≡ — общая), псевдографика стоит; у
-        расставленного шрифта символы не трогаются"""
+        """from scratch symbols are placed by the rules (+ — own, ≡ — shared), box drawing stays; in
+        a spaced font symbols are not touched"""
         from autokerner.model import Glyph, Master
         from tests.synthetic import прямоугольник
 

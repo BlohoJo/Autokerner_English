@@ -1,18 +1,18 @@
-"""Свойства Юникода так, как их видит Swift (`Character.isLetter`,
+"""Unicode properties as Swift sees them (`Character.isLetter`,
 `isLowercase`, `isUppercase`, `isNumber`).
 
-Правило апрошей судит знаки этими свойствами, а у Python они устроены иначе:
-`str.isalpha` — только категории L*, тогда как Swift берёт свойство
-Alphabetic (с Nl и Other_Alphabetic: «Ⓐ», огласовки). Регистр Swift считает
-своим путём: «ℂ» у него строчная (нижнего отображения нет, а знак — с
-регистром). Таблицы ниже сняты сверкой со Swift 6 по всем кодам Юникода
-(22.10.2026): коды, где Swift видит букву или число, а Python — нет.
+The spacing rule judges glyphs by these properties, but Python has them differently:
+`str.isalpha` — only L* categories, whereas Swift takes the Alphabetic property
+(with Nl and Other_Alphabetic: «Ⓐ», diacritics). Swift considers case
+its own way: «ℂ» is lowercase for it (no lowercase mapping, but the glyph has
+case). The tables below are snapshots from checking against Swift 6 across all Unicode codes
+(22.10.2026): codes where Swift sees a letter or number, but Python does not.
 """
 
 import bisect
 import unicodedata
 
-# Буквы по Swift сверх категорий L* и Nl
+# Letters by Swift beyond L* and Nl categories
 _ALPHA_EXTRA = [
     (0x345, 0x345), (0x363, 0x36F), (0x5B0, 0x5BD), (0x5BF, 0x5BF),
     (0x5C1, 0x5C2), (0x5C4, 0x5C5), (0x5C7, 0x5C7), (0x610, 0x61A),
@@ -110,7 +110,7 @@ _ALPHA_EXTRA = [
     (0x31350, 0x323AF),
 ]
 
-# Числа по Swift, которых не знает `unicodedata.numeric`
+# Figures from Swift that `unicodedata.numeric` doesn't know
 _NUMERIC_EXTRA = [
     (0x4E24, 0x4E24), (0x4EAC, 0x4EAC), (0x4FE9, 0x4FE9), (0x5006, 0x5006),
     (0x62D0, 0x62D0), (0x6D1E, 0x6D1E), (0x7695, 0x7695), (0x79ED, 0x79ED),
@@ -165,7 +165,7 @@ def is_uppercase(code):
 
 
 def is_sign(code):
-    """Символ, знак препинания или число вне цифр (¹ ½ №…)"""
+    """Symbol, punctuation or number outside figures (¹ ½ №…)"""
     ch = _char(code)
     if ch is None:
         return False
@@ -180,10 +180,10 @@ def is_number(code):
     return unicodedata.numeric(ch, None) is not None or _in(_NUMERIC_EXTRA, _NUMERIC_STARTS, code)
 
 
-# Знаки, что в тексте не стоят рядом с буквами: метки без ширины (Mn, Me),
-# отдельные акценты (Sk: ˘ ¸ ˛ ^ `), соединители (Pc: «_»). Акценты
-# ˆ ˇ ˉ ˊ ˋ Юникод относит к буквам-модификаторам (Lm) вместе с ʼ и ʻ,
-# что стоят в словах, — они перечислены поимённо
+# Glyphs that don't stand next to letters in text: marks with no width (Mn, Me),
+# separate accents (Sk: ˘ ¸ ˛ ^ `), connectors (Pc: «_»). Accents
+# ˆ ˇ ˉ ˊ ˋ Unicode classifies as modifier letters (Lm) along with ʼ and ʻ,
+# that appear in words — they are listed by name
 _NONTEXT = frozenset(("Mn", "Me", "Sk", "Pc"))
 _NONTEXT_LM = frozenset((0x2C6, 0x2C7, 0x2C9, 0x2CA, 0x2CB))
 
@@ -194,8 +194,8 @@ def is_nontext(code):
 
 
 def base_code(code):
-    """Код основы знака с диакритикой — по каноническому разложению на букву
-    и метки без ширины (Mn); иначе None"""
+    """Base glyph code of an accented glyph — by canonical decomposition into a letter
+    and zero-width marks (Mn); otherwise None"""
     ch = _char(code)
     if ch is None:
         return None

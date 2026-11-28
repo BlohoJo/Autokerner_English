@@ -1,5 +1,5 @@
-"""Что окажется в шрифте: режимы записи кернинга, неразрывный пробел,
-живая строка и сохранение в файл"""
+"""What ends up in the font: kerning write modes, no-break space,
+live preview and saving to file"""
 
 import os
 import sys
@@ -57,8 +57,8 @@ class WriteModeTest(unittest.TestCase):
         r = auto.run(мастера())
         имена = [g.name for g in мастера()[0].glyphs]
         коды = {g.name: bool(g.codes) for g in мастера()[0].glyphs}
-        # прежний кернинг классами: у пары «T o» из расчёта может быть 0 —
-        # тогда пишется пара с нулём, перебивающая класс
+        # existing kerning by classes: the pair T o may have 0 from the calculation —
+        # then a zero pair is written, overriding the class
         свой = OldKerning([("L_T", True, "R_o", True, -99.0)],
                           {"L_T": (["T"], "KernLeft"), "R_o": (["o", "O"], "KernRight")})
         пары, _ = outcome.pair_writes(r.kern, имена, коды, [свой, свой], outcome.SELECTED, only={"T"})
@@ -82,14 +82,14 @@ class WriteModeTest(unittest.TestCase):
 
 
 class KeptKerningTest(unittest.TestCase):
-    """Знаки с цветной меткой: их пары остаются как в шрифте, в любом режиме записи"""
+    """Glyphs with a color mark: their pairs stay as in the font, in any writing mode"""
 
     def setUp(self):
         self.план = auto.run(мастера()).kern
         self.имена = [g.name for g in мастера()[0].glyphs]
         self.коды = {g.name: bool(g.codes) for g in мастера()[0].glyphs}
         классы = {"L_T": (["T"], "KernLeft"), "R_o": (["o", "O"], "KernRight")}
-        # класс T|o, нулевое исключение T|O поверх него, пара знаков H|T; на мастерах числа разные
+        # class T|o, zero exception T|O on top of it, glyph pair H|T; values differ per master
         self.свой = [OldKerning([("L_T", True, "R_o", True, -80.0), ("T", False, "O", False, 0.0),
                                  ("H", False, "T", False, -15.0)], классы),
                      OldKerning([("L_T", True, "R_o", True, -90.0), ("T", False, "O", False, 0.0),
@@ -101,7 +101,7 @@ class KeptKerningTest(unittest.TestCase):
             for n in self.имена:
                 self.assertEqual(self.сохр.value("T", n, w), self.свой[w].value("T", n), ("T", n, w))
                 self.assertEqual(self.сохр.value(n, "T", w), self.свой[w].value(n, "T"), (n, "T", w))
-        self.assertEqual(self.сохр.kept_pairs, 2)   # T|o и H|T; T|O — ноль, его и так даёт пустота
+        self.assertEqual(self.сохр.kept_pairs, 2)   # T|o and H|T; T|O — zero, the white gives it anyway
         self.assertNotIn("T", self.сохр.left_class)
         self.assertNotIn("T", self.сохр.right_class)
         self.assertFalse(any("T" in знаки for знаки in self.сохр.left_members.values()))
@@ -123,7 +123,7 @@ class KeptKerningTest(unittest.TestCase):
                                           only={"T", "H", "o"})
         for пары in (дописать, заменить):
             self.assertFalse([к for к in пары if "T" in к.split("|")])
-        self.assertTrue(заменить)   # прочие пары выделенных пишутся
+        self.assertTrue(заменить)   # other pairs with selected are written
         после = outcome.kern_after(self.сохр, self.свой[0], 0, outcome.SELECTED, only={"T", "H", "o"},
                                    writes=заменить)
         self.assertEqual(после("T", "o"), -80.0)
@@ -137,7 +137,7 @@ class KeptKerningTest(unittest.TestCase):
         self.assertEqual(list(сохр.cells), [1 << 16 | 0])
         self.assertEqual(сохр.value("T", "o", 0), 0)
         self.assertEqual(сохр.value("F", "o", 1), -35)
-        kerning.class_names(сохр)   # без номера без имени
+        kerning.class_names(сохр)   # no code no name
 
     def test_kept_glyphs_follow_base(self):
         def знак(имя, коды, базы=()):
@@ -153,7 +153,7 @@ class NbspTest(unittest.TestCase):
         r = auto.run(мастера(nbsp=333), options=Options(kerning=False))
         цель = [r.space.get(w, 600) for w in range(2)]
         self.assertEqual(r.spacing["nbspace"], {0: (0, цель[0]), 1: (0, цель[1])})
-        # без настроек окна — исходное правило как есть
+        # no window settings — the original rule as is
         self.assertNotIn("nbspace", auto.run(мастера(nbsp=333), kern=False).spacing)
         self.assertNotIn("nbspace", auto.run(мастера(nbsp=333), options=Options(
             kerning=False, nbsp_follows_space=False)).spacing)
@@ -165,7 +165,7 @@ class NbspTest(unittest.TestCase):
 
 
 def мастера_с_цифрами():
-    """Синтетика с семёркой-навесом, четвёркой и запятой — как «7,4»"""
+    """Synthetic with overhang seven, four and comma — like “7,4”"""
     вышло = []
     for жир, вес in ((60, 300.0), (140, 700.0)):
         m = мастер(жир=жир, weight=вес)
@@ -180,7 +180,7 @@ def мастера_с_цифрами():
 
 
 class FiguresTest(unittest.TestCase):
-    """Цифры с запятой, точкой, двоеточием: как в правиле, без столкновений, не кернить"""
+    """Figures with comma, period, colon: as in the rule, no collisions, no kerning"""
 
     def ширина(self, r, мм, имя, w):
         return r.spacing.get(имя, {}).get(w, (0, мм[w].advance(мм[w].by_name(имя))))[1]
@@ -194,9 +194,9 @@ class FiguresTest(unittest.TestCase):
                 for a in цифры:
                     for b in цифры:
                         вместе = self.ширина(r, мм, знак, w) + r.kern.value(a, знак, w) + r.kern.value(знак, b, w)
-                        # класс может разойтись с замером не больше чем на полузазор
+                        # a class may differ from the measurement by no more than half the clearance
                         self.assertGreaterEqual(вместе, -13, (a, знак, b, w))
-                    # цифра после знака к нему не подтягивается
+                    # a figure after a glyph is not pulled closer to it
                     self.assertGreaterEqual(r.kern.value(знак, a, w), 0, (знак, a, w))
         self.assertEqual(r.collisions, [])
 
@@ -206,12 +206,12 @@ class FiguresTest(unittest.TestCase):
         for a in ("one", "two", "four", "seven"):
             for знак in ("comma", "period"):
                 self.assertTrue(abs(выкл.kern.value(a, знак, 0)) < 10 and abs(выкл.kern.value(знак, a, 0)) < 10)
-        # «как в правиле» без прочих поправок — исходное правило как есть
+        # "as in the rule" with no other corrections — the original rule as is
         self.assertEqual(auto.run(мм).to_json(), auto.run(мм, options=Options.classic()).to_json())
 
 
 def мастера_с_кавычкой():
-    """Синтетика с кавычкой наверху и запятой внизу — общих высот у них нет"""
+    """Synthetic with a quote at the top and a comma at the bottom — they have no common heights"""
     вышло = []
     for жир, вес in ((60, 300.0), (140, 700.0)):
         m = мастер(жир=жир, weight=вес)
@@ -224,10 +224,10 @@ def мастера_с_кавычкой():
 
 
 class MarksApartTest(unittest.TestCase):
-    """Кавычка и запятая не заходят друг под друга"""
+    """Quote and comma do not tuck under each other"""
 
     def просветы(self, мм, r):
-        """(пара, мастер) → (просвет рамок без кернинга, кернинг)"""
+        """(pair, master) → (bounding box gap without kerning, kerning)"""
         вышло = {}
         for w, m in enumerate(мм):
             for л, п in (("quoteright", "comma"), ("comma", "quoteright")):
@@ -242,12 +242,12 @@ class MarksApartTest(unittest.TestCase):
 
     def test_quote_and_comma_stay_side_by_side(self):
         мм = мастера_с_кавычкой()
-        # исходное правило заводит запятую под кавычку
+        # the original rule pushes the comma under the quote
         было = self.просветы(мм, auto.run(мм, options=Options.classic()))
         self.assertTrue(any(просвет + k < 0 for просвет, k in было.values()), было)
         стало = self.просветы(мм, auto.run(мм, options=Options(nbsp_follows_space=False)))
         for ключ, (просвет, k) in стало.items():
-            # не ближе зазора (с запасом на полузазор класса); раздвигать не раздвигает
+            # no closer than the clearance (with a half-class-precision margin); never loosens
             self.assertGreaterEqual(k, min(0, 25 - просвет) - 13, (ключ, просвет, k))
             self.assertLessEqual(k, 0, ключ)
 
@@ -270,11 +270,11 @@ class ExportTest(unittest.TestCase):
         fea = export.kerning_fea(r.kern, 1, "Bold")
         self.assertIn("feature kern {", fea)
         self.assertTrue(fea.rstrip().endswith("} kern;"))
-        # пары знаков — до пар классов
+        # glyph pairs — to class pairs
         if r.kern.pairs and r.kern.cells:
             self.assertLess(fea.index("pos " + sorted(r.kern.pairs)[0].replace("|", " ")), fea.index("pos @"))
         with tempfile.TemporaryDirectory() as папка:
-            файлы = export.save(папка, "Test: Sans/Bold", "<p>итог</p>", отчёт, r,
+            файлы = export.save(папка, "Test: Sans/Bold", "<p>summary</p>", отчёт, r,
                                 [m.label for m in мм])
             self.assertTrue(all(os.path.exists(ф) for ф in файлы))
             self.assertTrue(all("/" not in os.path.basename(ф).replace(" — ", "") for ф in файлы))

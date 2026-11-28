@@ -1,20 +1,20 @@
-"""Настройки расчёта и записи — то, что пользователь выбирает в окне.
+"""Calculation and writing settings — what the user chooses in the window.
 
-Числа правила по умолчанию — исходное правило как есть; поверх него окно
-по умолчанию включает поправки: пробел сужается только до края
-допуска, цифры с запятой и точкой не сходятся, обычный карман шрифта
-берётся по медиане, знаки препинания на разной высоте (кавычка и
-запятая) не заходят друг под друга, метки, отдельные акценты и «_» не
-кернятся, пара не раздвигается сильнее 150 тысячных кегля; с 0.4 —
-пропорциональные цифры ставятся и кернятся, знак не зажимается соседом
-сверху и снизу, ползунок «Разрядка» двигает все знаки группы разом.
-Плотность по умолчанию — своя плотность шрифта, как у исходного правила
-(в 0.4.0–0.4.1 была на 10 % выше; с 0.5.0 снова своя); шрифт без своей
-расстановки ставится с нуля (`zero`).
-`Options.classic()` — исходное правило без поправок:
-с ним итог совпадает с исходным расчётом до единицы. Наборы («Текст»,
-«Заголовки», «Лёгкий кернинг») — отправные точки, после выбора любой
-ползунок можно сдвинуть.
+Rule numbers by default — the original rule as is; on top of it the window
+by default enables corrections: the space is narrowed only to the tolerance
+edge, figures with comma and period don't collide, the font's usual pocket is
+taken by the median, punctuation at different heights (quote and
+comma) don't go under each other, marks, separate accents and “_” are not
+kerned, a pair is not pushed apart more than 150 1/1000 em; from 0.4 —
+proportional figures are set and kerned, a glyph is not squeezed by a neighbor
+above and below, the Looseness slider moves all glyphs in a group at once.
+Density by default — the font's own density, as in the original rule
+(in 0.4.0–0.4.1 it was 10% higher; from 0.5.0 again its own); a font with no
+spacing is set from scratch (`zero`).
+`Options.classic()` — the original rule without corrections:
+with it the result matches the original calculation to the unit. Presets (“Text”,
+“Display”, “Light kerning”) — starting points, after choosing any
+slider can be moved.
 """
 
 import json
@@ -24,58 +24,58 @@ from .kerning import (FIGURES_OFF, FIGURES_RULE, FIGURES_SAFE, NEUTRAL_MAX, NEUT
 from .spacing import SpacingRule
 
 REPLACE, MERGE = "replace", "merge"
-# цифры с запятой, точкой, двоеточием: как в правиле, без столкновений, не кернить
+# figures with comma, period, colon: as in the rule, no collisions, no kerning
 FIGURES = (FIGURES_RULE, FIGURES_SAFE, FIGURES_OFF)
 ALL, SELECTED = "all", "selected"
 
 
 class Options:
-    # что считать
+    # what to calculate
     spacing = True
     space = True
     kerning = True
-    # какие знаки и мастера
-    glyphs = ALL                 # ALL | SELECTED (выделенные в окне шрифта)
-    keep_marked = False          # не трогать знаки с цветной меткой
-    keep_metric_keys = True      # не трогать знаки с формулами метрик FontLab
-    nbsp_follows_space = True    # неразрывный пробел — шириной как пробел
-    masters = None               # имена мастеров; None — все
-    # правило апрошей
-    looseness = 0                # разрядка, %: −20 плотнее … +20 свободнее
-    spacing_threshold = 12       # править знак, если поле уходит на столько (/1000 кегля)
-    word_gap = 47                # пробел — доля медианной строчной, %
-    space_edge = True            # широкий пробел — до края допуска (True) или до нормы (False)
-    # правило кернинга
-    kern_strength = 100          # сила: какую долю «кармана» закрывать, %
-    kern_threshold = 8           # пары меньше этого не пишутся (/1000)
-    kern_clearance = 25          # ближе этого чернила пары не сходятся (/1000)
-    kern_precision = 10          # точность классов (/1000)
-    kern_limit = 12000           # предел пар поимённо; 0 — без предела
-    kern_round = 1               # шаг округления значений, единиц
-    kern_max_tight = 0           # не сжимать пару сильнее (/1000); 0 — без предела
-    kern_max_loose = 150         # не раздвигать пару сильнее (/1000); 0 — без предела
-    kern_figures = FIGURES_SAFE  # цифры с , . : — как в правиле, без столкновений, не кернить
-    # поправки к исходному правилу (в окне не показываются; см. classic)
-    kern_neutral = NEUTRAL_MEDIAN  # обычный карман шрифта — медиана пар-образцов
-    kern_marks_apart = True      # кавычка и запятая не заходят друг под друга
-    kern_skip_nontext = True     # метки, отдельные акценты и «_» не кернятся
-    spacing_optical = True       # белое у края — мягко, с укрытием (задачи #1, #2)
-    kern_lower_overhang = True   # хвостик f над строчной не кернится (задача #3)
-    heights_by_letters = True    # рост и капитель сверены с медианой верхов букв
-    kern_guard_body = True       # буквы раздвигаются только за сход в теле строки
-    italic_slant = True          # курсив меряется вдоль угла наклона
-    spacing_cursive = True       # у рукописного строения белое за входом — от тела
-    spacing_density = 0          # общая плотность окна, %: от неё отсчитывается ползунок «Разрядка»
-    spacing_even_density = True  # разрядка двигает все знаки группы, порог — только выравнивание
-    spacing_figures = True       # пропорциональные цифры — по норме своей группы
-    kern_figure_pairs = True     # пропорциональные цифры кернятся между собой
-    kern_enclosure = True        # знак не зажимается чернилами соседа сверху и снизу
-    spacing_per_side = False     # порог — за каждую сторону (опыт: ближе к дизайнеру хороших шрифтов,
-                                 # но неровные шрифты выравнивает хуже — 21 из 50 по замеру 25.10.2026)
-    kern_below_cut = True        # выносные ниже низа соседа кармана не образуют (j, y, Q)
-    spacing_from_zero = True     # шрифт без своей расстановки — расставить с нуля (`zero`)
-    spacing_side_h = 0           # с нуля: белое у стороны H, тысячные кегля; 0 — с букв-образцов или по форме
-    kern_mode = REPLACE          # REPLACE — заменить целиком; MERGE — дописать к своему
+    # which glyphs and masters
+    glyphs = ALL                 # ALL | SELECTED (selected in the font window)
+    keep_marked = False          # keep glyphs with a color mark
+    keep_metric_keys = True      # keep glyphs with FontLab metrics formulas
+    nbsp_follows_space = True    # no-break space as wide as the space
+    masters = None               # master names; None — all
+    # spacing rule
+    looseness = 0                # looseness, %: −20 tighter … +20 looser
+    spacing_threshold = 12       # change a glyph if a sidebearing is off by this much (1/1000 em)
+    word_gap = 47                # space — share of median lowercase, %
+    space_edge = True            # wide word space — to tolerance edge (True) or to target (False)
+    # kerning rule
+    kern_strength = 100          # strength: what share of the pocket to close, %
+    kern_threshold = 8           # pairs smaller than this are not written (1/1000)
+    kern_clearance = 25          # the ink of a pair never comes closer than this (1/1000)
+    kern_precision = 10          # class precision (1/1000)
+    kern_limit = 12000           # glyph pair limit; 0 — no limit
+    kern_round = 1               # rounding step for values, units
+    kern_max_tight = 0           # never tighter than (1/1000); 0 — no cap
+    kern_max_loose = 150         # never looser than (1/1000); 0 — no limit
+    kern_figures = FIGURES_SAFE  # figures with , . : — as in the rule, no collisions, no kerning
+    # corrections to the base rule (not shown in the window; see classic)
+    kern_neutral = NEUTRAL_MEDIAN  # the font's typical pocket — median of reference pairs
+    kern_marks_apart = True      # quote and comma do not tuck under each other
+    kern_skip_nontext = True     # marks, separate accents and '_' are not kerned
+    spacing_optical = True       # white at the edge — soft, with shelter (tasks #1, #2)
+    kern_lower_overhang = True   # f tail over lowercase is not kerned (task #3)
+    heights_by_letters = True    # x-height and small caps checked against median letter tops
+    kern_guard_body = True       # letters are loosened only for collision in the text line body
+    italic_slant = True          # italic is measured along the slant angle
+    spacing_cursive = True       # for script structure, white after entry — from the body
+    spacing_density = 0          # overall window density, %: the Looseness slider is counted from it
+    spacing_even_density = True  # looseness moves all glyphs in a group, threshold — only alignment
+    spacing_figures = True       # proportional figures — by their group's rule
+    kern_figure_pairs = True     # proportional figures are kerned with each other
+    kern_enclosure = True        # a glyph is not squeezed by a neighbor's ink from above or below
+    spacing_per_side = False     # threshold — per side (experience: closer to a good font designer,
+                                 # but aligns uneven fonts worse — 21 of 50 measured 25.10.2026)
+    kern_below_cut = True        # descenders below the neighbor's baseline form no pocket (j, y, Q)
+    spacing_from_zero = True     # font with no spacing — space from scratch (`zero`)
+    spacing_side_h = 0           # from zero: white at H side, 1/1000 em; 0 — from sample letters or by shape
+    kern_mode = REPLACE          # REPLACE — replace entirely; MERGE — add to it
 
     FIELDS = ("spacing", "space", "kerning", "glyphs", "keep_marked", "keep_metric_keys",
               "nbsp_follows_space", "masters", "looseness", "spacing_threshold", "word_gap",
@@ -98,7 +98,7 @@ class Options:
 
     @classmethod
     def from_dict(cls, d):
-        """Терпимо к старым и чужим записям: неизвестное пропускается"""
+        """Tolerant of old and foreign entries: unknown items are skipped"""
         o = cls()
         for k in cls.FIELDS:
             if k in d:
@@ -115,11 +115,11 @@ class Options:
         except (ValueError, TypeError):
             return cls()
 
-    # ── в правила расчёта ──
+    # ── into calculation rules ──
 
     @classmethod
     def classic(cls, **kw):
-        """Исходное правило без поправок окна — для сверки с исходным расчётом"""
+        """Source rule without window adjustments — for checking against the source calculation"""
         o = cls(kern_figures=FIGURES_RULE, space_edge=False, kern_neutral=NEUTRAL_MAX,
                 nbsp_follows_space=False, kern_marks_apart=False, kern_max_loose=0,
                 kern_skip_nontext=False, spacing_optical=False, kern_lower_overhang=False,
@@ -156,12 +156,12 @@ class Options:
                        below_cut=bool(self.kern_below_cut))
 
     def total_looseness(self):
-        """Разрядка расчёта в долях: общая плотность окна и ползунок вместе
-        (плотность 0 и ползунок −10 → −0,1; плотность −10 и ползунок +10 → −0,01)"""
+        """Calculation looseness as a share: the window's overall density and the slider together
+        (density 0 and slider −10 → −0.1; density −10 and slider +10 → −0.01)"""
         return (1.0 + self.spacing_density / 100.0) * (1.0 + self.looseness / 100.0) - 1.0
 
     def is_default_rule(self):
-        """Числа правила — как по умолчанию (поправки окна не в счёт)"""
+        """Rule numbers — as by default (window adjustments not counted)"""
         d = Options()
         return all(getattr(self, k) == getattr(d, k) for k in (
             "looseness", "spacing_threshold", "word_gap", "space_edge", "kern_strength", "kern_threshold",
@@ -169,7 +169,7 @@ class Options:
             "kern_max_loose", "kern_figures"))
 
 
-# Наборы: имя → поля правила
+# Presets: name → rule fields
 PRESETS = {
     "default": {},
     "display": {"looseness": -8, "kern_strength": 120, "kern_clearance": 15, "kern_threshold": 5,
@@ -179,25 +179,25 @@ PRESETS = {
 }
 
 PRESET_TITLES = {
-    "default": ("Текст — правило по умолчанию", "Text — default rule"),
-    "display": ("Заголовки — плотнее, кернинг сильнее", "Display — tighter, stronger kerning"),
-    "light": ("Лёгкий кернинг — малый файл", "Light kerning — small file"),
+    "default": ("Text — default rule", "Text — default rule"),
+    "display": ("Display — tighter, stronger kerning", "Display — tighter, stronger kerning"),
+    "light": ("Light kerning — small file", "Light kerning — small file"),
 }
 
 PRESET_NOTES = {
-    "default": ("Для набора текста и для большинства шрифтов.",
+    "default": ("For running text and most fonts.",
                 "For running text and most fonts."),
-    "display": ("Для крупного кегля: разрядка −8 %, кернинг сильнее, зазор меньше, классы точнее, "
-                "пары без предела — файл больше.",
+    "display": ("For large sizes: spacing −8%, stronger kerning, smaller clearance, finer classes, unlimited pairs — a "
+                "bigger file.",
                 "For large sizes: spacing −8%, stronger kerning, smaller clearance, finer classes, "
                 "unlimited pairs — a bigger file."),
-    "light": ("Только заметные пары, значения кратны 5, до 3 000 пар знаков — для веба и малых файлов.",
+    "light": ("Only visible pairs, values in steps of 5, up to 3,000 glyph pairs — for the web and small files.",
               "Only visible pairs, values in steps of 5, up to 3,000 glyph pairs — for the web and small files."),
 }
 
 
 def preset(name, base=None):
-    """Настройки набора поверх `base` (что считать, знаки и мастера не меняются)"""
+    """Preset settings on top of `base` (what to calculate, glyphs and masters unchanged)"""
     o = Options.from_dict(base.to_dict()) if base is not None else Options()
     d = Options()
     for k in ("looseness", "spacing_threshold", "word_gap", "space_edge", "kern_strength", "kern_threshold",

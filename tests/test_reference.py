@@ -1,9 +1,9 @@
-"""Сверка с расчётом исходной программы — на шрифтах, которых в репозитории нет.
+"""Check against the original program's calculations — on fonts not in the repository.
 
-Шрифты лежат в `test-fonts/`, эталоны — в `reference/root-ИМЯ/` (обе папки
-вне git). Нет их — тест пропускается. Вариативный шрифт
-меряется по срезам весов, которые исходная программа оставила рядом с эталоном.
-Шрифты больше 600 знаков считаются минутами — только с
+Fonts are in `test-fonts/`, references in `reference/root-NAME/` (both folders
+outside git). If missing, the test is skipped. A variable font
+is measured by weight slices the original program left next to the reference.
+Fonts over 600 glyphs take minutes — only with
 `AUTOKERNER_REFERENCE=all`.
 """
 
@@ -37,7 +37,7 @@ class ReferenceTest(unittest.TestCase):
     def test_matches_reference(self):
         найдено = найти()
         if not найдено:
-            self.skipTest("нет эталонных расчётов (reference/) — проверка только локальная")
+            self.skipTest("no reference calculations (reference/) — check is local only")
         все = os.environ.get("AUTOKERNER_REFERENCE") == "all"
         for имя, шрифт, эталон in найдено:
             if not все and not os.path.isdir(шрифт):

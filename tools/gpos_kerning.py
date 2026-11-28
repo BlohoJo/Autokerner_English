@@ -1,10 +1,10 @@
-"""Кернинг готового файла по правилам OpenType — для сверки выгрузки.
+"""Kerning of a compiled file by OpenType rules — to check the export.
 
-    kern = GposKerning(TTFont(путь)); kern.value("A", "V")
+    kern = GposKerning(TTFont(path)); kern.value(“A”, “V”)
 
-Лукапы фичи kern складываются; внутри лукапа срабатывает первая
-подтаблица, накрывшая пару (формат 1 — если нашлась запись второго знака,
-формат 2 — всегда, когда первый знак в покрытии).
+Lookups of the kern feature are added; inside a lookup the first
+subtable covering the pair fires (format 1 — if a second glyph record is found,
+format 2 — always when the first glyph is in coverage).
 """
 
 

@@ -1,13 +1,13 @@
-"""Сверка с расчётом исходной программы.
+"""Check against the reference calculation.
 
-    python3 tools/compare_reference.py шрифт.otf авторасчёт.json
-    python3 tools/compare_reference.py папка-срезов авторасчёт.json
+    python3 tools/compare_reference.py font.otf reference.json
+    python3 tools/compare_reference.py instances-folder reference.json
 
-Вариативный шрифт исходная программа меряет по срезам весов (`срезы/100.otf` …
-рядом с `авторасчёт.json`): папка срезов — это мастера, вес — имя файла.
+The reference program measures a variable font by weight instances (`instances/100.otf` …
+next to `reference.json`): the instances folder is the masters, weight is the file name.
 
-Эталон — `авторасчёт.json`, который пишет исходная программа. Печатает, что
-разошлось: поля знаков, пробел, классы, ячейки и пары кернинга.
+Reference — `reference.json` written by the reference program. Prints what
+differs: glyph sidebearings, space, classes, cells and kerning pairs.
 """
 
 import json
@@ -41,38 +41,38 @@ def compare(font_path, json_path, verbose=True):
         if verbose:
             print(*слова)
 
-    # поля
+    # sidebearings
     э = {имя: _pairs(ряд) for имя, ряд in эталон["spacing"].items()}
     м = {имя: _pairs(ряд) for имя, ряд in итог["spacing"].items()}
     for имя in sorted(set(э) | set(м)):
         a, b = э.get(имя), м.get(имя)
         if a is None or b is None:
             расхождений += 1
-            сказать("поля: знак", имя, "только в", "эталоне" if b is None else "нашем", a or b)
+            сказать("sidebearings: glyph", имя, "only in", "reference" if b is None else "ours", a or b)
             continue
         for вес in set(a) | set(b):
             if a.get(вес) != b.get(вес):
                 расхождений += 1
-                сказать("поля:", имя, вес, "эталон", a.get(вес), "наш", b.get(вес))
+                сказать("sidebearings:", имя, вес, "reference", a.get(вес), "ours", b.get(вес))
     if _pairs(эталон["space"]) != _pairs(итог["space"]):
         расхождений += 1
-        сказать("пробел: эталон", эталон["space"], "наш", итог["space"])
-    # кернинг
+        сказать("space: reference", эталон["space"], "ours", итог["space"])
+    # kerning
     эк, мк = эталон["kern"], итог["kern"]
     for ключ in ("precision", "truncated", "weights"):
         if эк[ключ] != мк[ключ]:
             расхождений += 1
-            сказать("кернинг:", ключ, "эталон", эк[ключ], "наш", мк[ключ])
+            сказать("kerning:", ключ, "reference", эк[ключ], "ours", мк[ключ])
     for ключ in ("leftClass", "rightClass", "cells", "pairs"):
         a, b = эк[ключ], мк[ключ]
         разные = [к for к in set(a) | set(b) if a.get(к) != b.get(к)]
         if разные:
             расхождений += len(разные)
-            сказать("кернинг: %s — расходится %d из %d/%d" % (ключ, len(разные), len(a), len(b)))
+            сказать("kerning: %s — differs %d of %d/%d" % (ключ, len(разные), len(a), len(b)))
             for к in sorted(разные)[:12]:
-                сказать("   ", к, "эталон", a.get(к), "наш", b.get(к))
-    сказать("%s: знаков с полями %d (эталон %d), пар %d (эталон %d), ячеек %d (эталон %d), "
-            "расхождений %d, расчёт %.1f с" % (
+                сказать("   ", к, "reference", a.get(к), "ours", b.get(к))
+    сказать("%s: glyphs with sidebearings %d (reference %d), pairs %d (reference %d), cells %d (reference %d), "
+            "differences %d, calculation %.1f s" % (
                 os.path.basename(font_path), len(м), len(э), len(мк["pairs"]), len(эк["pairs"]),
                 len(мк["cells"]), len(эк["cells"]), расхождений, прошло))
     return расхождений

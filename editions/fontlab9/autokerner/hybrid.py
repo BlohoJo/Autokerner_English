@@ -78,7 +78,7 @@ def eligible_pairs(source, master, pairs, protected):
 class Session:
     def __init__(self, source, master, workdir):
         if master not in source.master_names:
-            raise ValueError('Неизвестный мастер')
+            raise ValueError('Unknown master')
         self.source, self.master = source, master
         self.workdir = Path(workdir)
         self.workdir.mkdir(parents=True, exist_ok=True)
@@ -119,7 +119,7 @@ class Session:
         available = SPACING if stage == 'spacing' else KERNING
         selected_engines = tuple(available if engines is None else engines)
         if not selected_engines or len(set(selected_engines)) != len(selected_engines) or any(e not in available for e in selected_engines):
-            raise ValueError('Выберите доступный движок расчёта')
+            raise ValueError('Select an available calculation engine')
         self.stage, self.proposals, self.errors = stage, {}, {}
         self.options = Options.from_dict((options or Options(space=False)).to_dict())
         self.options_snapshot = self.options.to_dict()
@@ -134,11 +134,11 @@ class Session:
             self.names = sorted(set(self.names) | set(spaces))
         unknown = set(self.names) - set(before)
         if unknown:
-            raise ValueError('Нет контуров у знаков: ' + ', '.join(sorted(unknown)))
+            raise ValueError('No outlines in glyphs: ' + ', '.join(sorted(unknown)))
         if not self.names:
-            raise ValueError('Выберите знаки')
+            raise ValueError('Select glyphs')
         if stage == 'kerning' and len(self.names) > 80:
-            raise ValueError('Прототип: не более 80 знаков для сравнения кернинга')
+            raise ValueError('Prototype: no more than 80 glyphs for kerning comparison')
         self.before = before
         original_state = state_data(self.source, self.master)
         self.token = hashlib.sha256(stable(original_state).encode('utf-8')).hexdigest()
@@ -188,7 +188,7 @@ class Session:
         if self.token != hashlib.sha256(stable(final_state).encode('utf-8')).hexdigest():
             self.proposals.clear()
             self._guard_details = (original_state, final_state)
-            raise RuntimeError('Исходник изменился во время сравнения. Пересчитайте.')
+            raise RuntimeError('Source changed during comparison. Recalculate.')
         return self.proposals
 
     def _spacing(self, engine, model, before):
@@ -245,7 +245,7 @@ class Session:
                 check(response)
                 rows.extend(response['metrics_actions'][0]['result']['pairs'])
         if {(r['left'], r['right']) for r in rows} != set(pairs):
-            raise RuntimeError('Нативный движок вернул неполный набор пар')
+            raise RuntimeError('Native engine returned an incomplete set of pairs')
         o = self.options
         # FontLab does not expose these as engine parameters. They are explicit
         # proposal adjustments; never alter an existing authored pair.
@@ -297,9 +297,9 @@ class Session:
     def apply(self, engine, accepted):
         self._check_options()
         if self.stage is None or engine not in self.proposals:
-            raise RuntimeError('Сначала сравните предложения выбранного движка')
+            raise RuntimeError('Compare the selected engine\'s proposals first')
         if state(self.source, self.master) != self.token:
-            raise RuntimeError('Шрифт изменён после расчёта. Пересчитайте: ручная правка сохранена.')
+            raise RuntimeError('Font changed after calculation. Recalculate: manual edits preserved.')
         if self.multimaster:
             return self._plan_masters(engine, accepted)
         proposal = {k: v for k, v in self.proposals[engine].items() if k in set(accepted)}
@@ -317,7 +317,7 @@ class Session:
                 _, actual = metrics(source, self.master)
                 for n, (dx, width) in proposal.items():
                     if abs(actual[n][0] - self.before[n][0] - dx) > .01 or abs(actual[n][2] - width) > .01:
-                        raise RuntimeError('Обратное чтение метрик не совпало: ' + n)
+                        raise RuntimeError('Metrics readback mismatch: ' + n)
             else:
                 proposal = eligible_pairs(source, self.master, proposal, self.protected)
                 if source.has_kern_feature():
@@ -337,7 +337,7 @@ class Session:
                     if proposal:
                         self._write_text_kern(merged)
                         if layout.get_feature('kern') != merged:
-                            raise RuntimeError('Обратное чтение текста kern не совпало')
+                            raise RuntimeError('kern feature text readback mismatch')
                 else:
                     pairs = [(tuple(k.split('|')), v) for k, v in sorted(proposal.items()) if v]
                     # Only new entries are written. Undo removes just these entries,
@@ -348,7 +348,7 @@ class Session:
                     readback = OldKerning(*source.kerning_now(self.master))
                     for (a, b), v in pairs:
                         if readback.value(a, b) != v:
-                            raise RuntimeError('Обратное чтение кернинга не совпало: ' + a + ' ' + b)
+                            raise RuntimeError('Kerning readback mismatch: ' + a + ' ' + b)
                     proposal = {a + '|' + b: v for (a, b), v in pairs}
                 self.applied_pairs = dict(proposal)
             source._refresh()
@@ -362,9 +362,9 @@ class Session:
 
     def undo(self):
         if self.snapshot is None:
-            raise RuntimeError('Нет записи для возврата')
+            raise RuntimeError('No record to revert to')
         if state(self.source, self.master) != self.undo_token:
-            raise RuntimeError('После применения шрифт изменён. Возврат заблокирован для защиты ручных правок.')
+            raise RuntimeError('Font changed after applying. Revert blocked to protect manual edits.')
         if getattr(self.snapshot, 'planned', False):
             self.review_plan = self.snapshot.previous_plan
             self.applied_pairs = {}
@@ -387,7 +387,7 @@ class Session:
         keys = sorted(set(accepted) & set(self.proposals[engine]))
         keys = [k for k in keys if not self.pair_locked(k)]
         if any(not math.isfinite(values[k]) for values in proposed.values() for k in keys):
-            raise ValueError('Нечисловой кернинг')
+            raise ValueError('Non-numeric kerning')
         pairs = {m: {k: round(values[k]) for k in keys} for m, values in proposed.items()}
         keys = [k for k in keys if any(p[k] for p in pairs.values())]
         pairs = {m: {k: p[k] for k in keys} for m, p in pairs.items()}
@@ -412,11 +412,11 @@ class Session:
     def export_variable(self, path, evidence=None):
         self._check_options()
         if not self.review_plan:
-            raise RuntimeError('Сначала подготовьте MM/VF план')
+            raise RuntimeError('Prepare the MM/VF plan first')
         if state(self.source, self.master) != self.review_plan['token']:
-            raise RuntimeError('Шрифт изменён после расчёта. Экспорт заблокирован: пересчитайте.')
+            raise RuntimeError('Font changed after calculation. Export blocked: recalculate.')
         if not self.review_plan['metadata'].get('axes'):
-            raise RuntimeError('Нет осей вариаций: используйте экспорт статических мастеров')
+            raise RuntimeError('No variation axes: use static master export')
         from .variable_kern import export_variable
         return export_variable(self.source, self.review_plan, path, self.workdir, self.lifecycle, evidence,
                                lambda: state(self.source, self.master) == self.review_plan['token'])
@@ -424,9 +424,9 @@ class Session:
     def export_masters(self, path):
         self._check_options()
         if not self.review_plan:
-            raise RuntimeError('Сначала подготовьте MM/VF план')
+            raise RuntimeError('Prepare the MM/VF plan first')
         if state(self.source, self.master) != self.review_plan['token']:
-            raise RuntimeError('Шрифт изменён после расчёта. Экспорт заблокирован: пересчитайте.')
+            raise RuntimeError('Font changed after calculation. Export blocked: recalculate.')
         from .variable_kern import export_masters
         return export_masters(self.source, self.review_plan, path, self.workdir, self.lifecycle,
                               lambda: state(self.source, self.master) == self.review_plan['token'])
