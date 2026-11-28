@@ -1,7 +1,19 @@
 name: Build and publish edition release
 on:
-  release:
-    types: [published]
+  # Normal path: push a tag (v1.0.1 or fl9-v0.1.0) and the workflow builds the
+  # packages and creates the GitHub release with all assets itself.
+  push:
+    tags:
+      - 'v*'
+      - 'fl9-v*'
+  # Manual path: Actions -> "Build and publish edition release" -> "Run workflow",
+  # type an existing tag (e.g. v1.0.1). Builds that tag and creates its release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and publish (e.g. v1.0.1 or fl9-v0.1.0)'
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -12,6 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          # on a tag push this is the tag; on a manual run it is the tag typed in
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
       - name: Build reproducible packages
         run: |
@@ -26,9 +40,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::error::A release for $RELEASE_TAG already exists. Delete it on GitHub (Releases -> $RELEASE_TAG -> Delete) and run again: this workflow creates the release and uploads all assets itself."
+            exit 1
+          fi
           if [[ "$RELEASE_TAG" == fl9-v* ]]; then
             version="${RELEASE_TAG#fl9-v}"
             test "$version" = "$(cat editions/fontlab9/VERSION)"
