@@ -28,6 +28,20 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(text_str, open(os.path.join(PACKAGE, gname + ".py"), encoding="utf-8").read())
                 compile(text_str, gname, "exec")
 
+    def test_built_file_is_ascii_and_survives_ansi_reading(self):
+        """FontLab reads a script with the Windows ANSI code page (cp1252 on an English
+        system) and ignores the coding line. The built file must therefore be pure
+        ASCII, and reading it as cp1252 must give the same text as reading it as UTF-8."""
+        with tempfile.TemporaryDirectory() as folder_path:
+            file_path = build(os.path.join(folder_path, "Autokerner.py"))
+            raw = open(file_path, "rb").read()
+            self.assertTrue(all(byte < 128 for byte in raw), "built script contains non-ASCII bytes")
+            as_ansi = raw.decode("cp1252")
+            self.assertEqual(as_ansi, raw.decode("utf-8"))
+            compile(as_ansi, "<string>", "exec")
+            for gname, text_str in loaded_modules(file_path).items():
+                self.assertEqual(text_str, open(os.path.join(PACKAGE, gname + ".py"), encoding="utf-8").read())
+
 
 if __name__ == "__main__":
     unittest.main()

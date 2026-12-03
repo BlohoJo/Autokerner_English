@@ -87,3 +87,22 @@ Run `dist/Autokerner.py` itself from FontLab (**Scripts → Run Script…**) and
 check that every tab, button, tooltip and status message is in English (or
 German if your system language is German), then press **Calculate**, review the
 **Summary**, **Preview** and **Edits** tabs, press **Apply**, then **Revert**.
+
+## If `dist/Autokerner.py` fails with `SyntaxError: invalid character` at start-up
+
+FontLab reads a script file with the Windows ANSI code page (cp1252 on an
+English system) and ignores the `# -*- coding: utf-8 -*-` line. A script that
+contains raw UTF-8 text then turns into mojibake, and the first non-ASCII
+identifier (for example the Greek `τ` in `kerning.py`) stops it from compiling.
+
+Since this repository's build, `dist/Autokerner.py` and `dist/Autokerner9.py`
+are pure ASCII (every non-ASCII character is a `\uXXXX` escape inside the
+embedded sources), so they no longer depend on how FontLab decodes the file.
+The test script `fl8_autokerner_test.py` loads the modules as UTF-8 itself,
+which is why it passes even when FontLab's own loader does not.
+
+`fl8_encoding_check.py` prints how FontLab's Python decodes files on your
+machine (ANSI code page, UTF-8 mode, environment variables). Note that an
+ANSI code page of 65001 means the Windows option "Beta: Use Unicode UTF-8 for
+worldwide language support" is on; with it on, even scripts with raw UTF-8
+work, which is one way a script can "work before and fail now".

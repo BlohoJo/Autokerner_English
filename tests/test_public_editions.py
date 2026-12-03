@@ -20,6 +20,13 @@ class PublicEditionTests(unittest.TestCase):
             compile(source,name,'exec')
         self.assertIn("'autokerner9classic'",build().read_text())
 
+    def test_hybrid_file_is_ascii_and_survives_ansi_reading(self):
+        # FontLab reads scripts with the Windows ANSI code page and ignores the coding line
+        raw=build().read_bytes()
+        self.assertTrue(all(b<128 for b in raw),'built script contains non-ASCII bytes')
+        self.assertEqual(raw.decode('cp1252'),raw.decode('utf-8'))
+        compile(raw.decode('cp1252'),'<string>','exec')
+
     def test_hybrid_spacing_correction_and_profile_are_included(self):
         source=(EDITION/'autokerner/classic_hybrid.py').read_text()
         self.assertIn("{'component_metrics': True}",source)

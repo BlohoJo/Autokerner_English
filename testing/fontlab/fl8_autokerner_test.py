@@ -1,6 +1,6 @@
 #FLM: Autokerner test (FontLab 8)
 # -*- coding: utf-8 -*-
-"""Autokerner — FontLab 8 smoke test for the built script(s).
+"""Autokerner - FontLab 8 smoke test for the built script(s).
 
 Run this file from FontLab 8 (Scripts panel or Scripts > Run Script) with a font
 open. It loads one or more built `Autokerner.py` files WITHOUT opening their
@@ -8,8 +8,8 @@ window, runs the same pipeline the Calculate button runs (read the font ->
 calculate spacing, word space and kerning -> build the report -> export
 .csv/.fea/.html), and writes everything into a results folder:
 
-    <output folder>/<timestamp>/autokerner-test-log.txt   — the log to send back
-    <output folder>/<timestamp>/<script name>/...         — exported report files
+    <output folder>/<timestamp>/autokerner-test-log.txt   - the log to send back
+    <output folder>/<timestamp>/<script name>/...         - exported report files
 
 When two scripts are given (for example the translated build and the original
 Russian build), it also compares their exported files line by line, so you can
@@ -31,7 +31,7 @@ import sys
 import time
 import traceback
 
-# ─── settings ───────────────────────────────────────────────────────────────
+# --- settings ---------------------------------------------------------------
 
 # Built Autokerner scripts to test. Empty list = find them automatically
 # (next to this file, then in the FontLab 8 Scripts folder, then ../../dist/).
@@ -52,7 +52,7 @@ OPEN_WINDOW = False
 # Force the UI language of the scripts: "" = as in FontLab, or "en", "ru", "de".
 LANGUAGE = ""
 
-# ─── helpers ────────────────────────────────────────────────────────────────
+# --- helpers ----------------------------------------------------------------
 
 CYRILLIC = re.compile(u"[\u0400-\u04FF]")
 _log_file = None
@@ -134,7 +134,7 @@ def load_modules(path):
     for node in tree.body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_MODULES":
             return ast.literal_eval(node.value), source
-    raise RuntimeError("no _MODULES dictionary in %s — is this a built Autokerner.py?" % path)
+    raise RuntimeError("no _MODULES dictionary in %s - is this a built Autokerner.py?" % path)
 
 
 ORDER = ["__init__", "unicode_props", "geometry", "model", "zero_model", "zero", "spacing",
@@ -186,7 +186,7 @@ def fontlab_version():
         return "unknown (%s)" % e
 
 
-# ─── the test itself ────────────────────────────────────────────────────────
+# --- the test itself --------------------------------------------------------
 
 def test_texts(ui):
     """UI text tables: every key resolves, report which language slots still
@@ -237,7 +237,7 @@ def test_pipeline(label, out_dir, apply_and_revert):
     try:
         source = FontSource()
     except Exception as e:
-        fail("no font is open in FontLab (%s) — open a font and run again" % e)
+        fail("no font is open in FontLab (%s) - open a font and run again" % e)
         return None
     names = list(source.master_names)
     log("      font: %r, masters: %s, UPM %d, glyphs %d" % (source.name, names, source.upm, len(list(source.font.glyphs))))
@@ -319,7 +319,7 @@ def test_pipeline(label, out_dir, apply_and_revert):
     if apply_and_revert:
         log("      APPLY_AND_REVERT: writing into the font and reverting")
         if source.fingerprint(names) != fingerprint:
-            fail("font changed during the test — Apply skipped")
+            fail("font changed during the test - Apply skipped")
         else:
             afters = [after(w) for w in range(len(names))]
             written, snapshot = source.apply(result, o, say, masters=names, only=only,
@@ -349,7 +349,7 @@ def compare_folders(a, b):
         warn("files present in only one folder: %s" % missing)
     for name in names:
         if name.endswith(".html"):
-            continue  # the HTML report is in the UI language — expected to differ
+            continue  # the HTML report is in the UI language - expected to differ
         with io.open(os.path.join(a, name), "r", encoding="utf-8") as f:
             la = f.read().split("\n")
         with io.open(os.path.join(b, name), "r", encoding="utf-8") as f:
@@ -358,7 +358,7 @@ def compare_folders(a, b):
             ok("identical: %s (%d lines)" % (name, len(la)))
         else:
             diffs = [(i + 1, x, y) for i, (x, y) in enumerate(zip(la, lb)) if x != y]
-            fail("DIFFERENT: %s — %d differing lines (and %d/%d total); first: line %s: %r vs %r"
+            fail("DIFFERENT: %s - %d differing lines (and %d/%d total); first: line %s: %r vs %r"
                  % (name, len(diffs), len(la), len(lb), diffs[0][0] if diffs else "-",
                     diffs[0][1][:80] if diffs else "", diffs[0][2][:80] if diffs else ""))
 
@@ -379,7 +379,7 @@ def main():
 
     scripts = [os.path.abspath(p) for p in SCRIPTS] or find_scripts()
     if not scripts:
-        fail("no built Autokerner.py found — put it next to this file or fill in SCRIPTS")
+        fail("no built Autokerner.py found - put it next to this file or fill in SCRIPTS")
     folders = []
     first_modules = None
     for path in scripts:

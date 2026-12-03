@@ -6,6 +6,13 @@ Writes `dist/Autokerner.py`: the `autokerner` package modules are embedded
 as text and loaded as real modules at startup, then the window is called.
 A single file is easiest to install in FontLab — just drop it in the scripts folder.
 The code inside is the same that the tests check, byte for byte.
+
+The output file is pure ASCII: the module sources are embedded with `ascii()`, so
+every non-ASCII character (em dashes, German text, Cyrillic test glyphs, the
+Greek `τ` in kerning.py) is a backslash-u escape inside the string literal. FontLab
+reads a script with the Windows ANSI code page and ignores the coding line, so
+raw UTF-8 would be mangled into mojibake and the script would not even compile.
+The decoded module text is identical either way.
 """
 
 import os
@@ -64,13 +71,18 @@ def build(out_path=None):
     import autokerner
     out_path = out_path or os.path.join(TEST_ROOT, "dist", "Autokerner.py")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    reason_parts = [HEADER.format(version=autokerner.__version__, copyright=autokerner.__copyright__)]
+    # the header is a docstring, so the copyright sign is written as "(c)" to keep the file ASCII
+    reason_parts = [HEADER.format(version=autokerner.__version__,
+                                  copyright=autokerner.__copyright__.replace("\u00a9", "(c)"))]
     for gname in MODULES_LIST:
         text_str = open(os.path.join(PACKAGE, gname + ".py"), encoding="utf-8").read()
-        reason_parts.append("%r: %r,\n" % (gname, text_str))
+        # ascii(): backslash-u escapes instead of raw UTF-8, see the module docstring
+        reason_parts.append("%r: %s,\n" % (gname, ascii(text_str)))
     reason_parts.append(FOOTER.format(order=MODULES_LIST))
+    text_out = "".join(reason_parts)
+    text_out.encode("ascii")  # guard: the built script must stay ASCII-only
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write("".join(reason_parts))
+        f.write(text_out)
     return out_path
 
 
