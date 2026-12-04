@@ -115,12 +115,37 @@ def _transform(commands, m):
     return res
 
 
+def current_font():
+    """fgFont of the font the user is working in, and where it came from.
+
+    `fl.CurrentFont()` can lag behind the window: in FontLab 8.4.3 it returned a
+    font with no name and one glyph while the open font had 233 (seen 2026-12-03);
+    opening and closing Font Info made it catch up. The workspace knows its active
+    package directly (`flWorkspace.instance().currentPackage`, its `fgPackage` is
+    the fgFont), so that is asked first and `CurrentFont()` is the fallback.
+
+    Returns (font, origin): origin is "workspace" or "CurrentFont"; font is None if
+    nothing is open."""
+    fl, _ = _api()
+    try:
+        package = fl.flWorkspace.instance().currentPackage
+        font = package.fgPackage if package is not None else None
+    except Exception:
+        font = None
+    if font is not None:
+        return font, "workspace"
+    return fl.CurrentFont(), "CurrentFont"
+
+
 class FontSource:
     """Font open in FontLab: masters for calculation, “before” and writing"""
 
     def __init__(self, font=None):
         fl, _ = _api()
-        self.font = font or fl.CurrentFont()
+        self.origin = "given"
+        self.font = font
+        if self.font is None:
+            self.font, self.origin = current_font()
         if self.font is None:
             raise RuntimeError("No font is open")
         self.package = fl.flPackage(self.font)
