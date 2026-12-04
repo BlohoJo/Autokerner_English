@@ -10,6 +10,15 @@ MODULES=['__init__','unicode_props','geometry','model','zero_model','zero','spac
          'fontlab_ui','classic_hybrid_bridge','classic_hybrid','classic_text_preview','classic_hybrid_ui']
 
 
+class SourcesLiteral:
+    """Dict literal of the module sources with every non-ASCII character as a backslash-u
+    escape (`ascii()` per string). The built file stays pure ASCII: FontLab reads a script
+    with the Windows ANSI code page and ignores the coding line, so raw UTF-8 would turn
+    into mojibake and fail to compile. The decoded text is identical."""
+    def __init__(self,sources): self.sources=sources
+    def __repr__(self): return '{'+', '.join('%r: %s'%(n,ascii(t)) for n,t in self.sources.items())+'}'
+
+
 def build():
     version=(EDITION/'VERSION').read_text().strip()
     sources={n:(EDITION/'autokerner'/(n+'.py')).read_text() for n in MODULES}
@@ -41,8 +50,9 @@ for _name, _source in _SOURCES.items():
 if not globals().get('_HYBRID_TEST_ONLY'):
     from autokerner9classic.classic_hybrid_ui import main
     main(Path(__file__).resolve().parent / 'hybrid-classic-state')
-''' % (version,vendor,sources)
+''' % (version,vendor,SourcesLiteral(sources))
     target=ROOT/'dist/Autokerner9.py';target.parent.mkdir(exist_ok=True)
+    code.encode('ascii')  # guard: the built script must stay ASCII-only
     compile(code,str(target),'exec');target.write_text(code)
     return target
 
