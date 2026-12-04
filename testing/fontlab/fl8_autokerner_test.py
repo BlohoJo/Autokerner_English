@@ -240,7 +240,8 @@ def test_pipeline(label, out_dir, apply_and_revert):
         fail("no font is open in FontLab (%s) - open a font and run again" % e)
         return None
     names = list(source.master_names)
-    log("      font: %r, masters: %s, UPM %d, glyphs %d" % (source.name, names, source.upm, len(list(source.font.glyphs))))
+    log("      font: %r, masters: %s, UPM %d, glyphs %d (found via %s)" % (
+        source.name, names, source.upm, len(list(source.font.glyphs)), getattr(source, "origin", "?")))
 
     progress = []
 

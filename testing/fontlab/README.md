@@ -106,3 +106,17 @@ machine (ANSI code page, UTF-8 mode, environment variables). Note that an
 ANSI code page of 65001 means the Windows option "Beta: Use Unicode UTF-8 for
 worldwide language support" is on; with it on, even scripts with raw UTF-8
 work, which is one way a script can "work before and fail now".
+
+## If the window says `masters: 1 · glyphs: 1` for a font with many glyphs
+
+`fl.CurrentFont()` can lag behind the font window in FontLab 8.4.3: right
+after a font is opened it handed the script a font with no name and one glyph,
+and only after Font Info was opened and closed did it return the real font
+(seen 2026-12-03, 233-glyph font). Autokerner now asks the workspace for its
+active package first (`flWorkspace.instance().currentPackage.fgPackage`) and
+uses `CurrentFont()` only as a fallback; the test log shows which one was used
+(`found via workspace` / `found via CurrentFont`).
+
+`fl8_current_font_check.py` prints what every API returns (name, glyph count,
+package id). Run it once right after opening the font and once after the Font
+Info trick to see which API is out of date.
